@@ -40,18 +40,25 @@ export default function SearchScreen() {
       setSearched(true);
       setErrorMessage('');
 
-      const apiKey = process.env.EXPO_PUBLIC_TMDB_API_KEY;
+      const token = process.env.EXPO_PUBLIC_TMDB_API_KEY;
 
-      if (!apiKey) {
-        setErrorMessage('TMDb API key not found. Check your .env file.');
+      if (!token) {
+        setErrorMessage('TMDb token not found. Check your .env file.');
         setMovies([]);
         return;
       }
 
       const response = await fetch(
-        `https://api.themoviedb.org/3/search/movie?api_key=${apiKey}&query=${encodeURIComponent(
+        `https://api.themoviedb.org/3/search/movie?query=${encodeURIComponent(
           trimmedQuery
-        )}`
+        )}`,
+        {
+          method: 'GET',
+          headers: {
+            accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        }
       );
 
       const data = await response.json();
@@ -122,7 +129,11 @@ export default function SearchScreen() {
                 <Pressable style={styles.card}>
                   <Text style={styles.movieTitle}>{item.title}</Text>
                   <Text style={styles.movieInfo}>
-                    {year} • {item.vote_average.toFixed(1)}/10
+                    {year} •{' '}
+                    {typeof item.vote_average === 'number'
+                      ? item.vote_average.toFixed(1)
+                      : 'N/A'}
+                    /10
                   </Text>
                 </Pressable>
               </Link>
