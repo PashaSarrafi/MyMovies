@@ -1,0 +1,275 @@
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useWatchlistStore } from '../src/context/watchlist-store';
+
+export default function WatchlistScreen() {
+  const {
+    watchlist,
+    isLoaded,
+    removeMovie,
+    markAsWatched,
+    moveToWatchlist,
+    setUserRating,
+    clearUserRating,
+  } = useWatchlistStore();
+
+  const plannedMovies = watchlist.filter((movie) => movie.status === 'watchlist');
+  const watchedMovies = watchlist.filter((movie) => movie.status === 'watched');
+
+  function handleRemove(id: string, title: string) {
+    Alert.alert('Remove Movie', `Remove ${title} from your list?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => removeMovie(id),
+      },
+    ]);
+  }
+
+  if (!isLoaded) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Text style={styles.loadingText}>Loading your movies...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Text style={styles.title}>My Movies</Text>
+      <Text style={styles.count}>
+        {watchlist.length} movie{watchlist.length !== 1 ? 's' : ''} total
+      </Text>
+
+      <Text style={styles.sectionTitle}>Watchlist</Text>
+      {plannedMovies.length === 0 ? (
+        <Text style={styles.emptyText}>No movies in your watchlist.</Text>
+      ) : (
+        plannedMovies.map((item) => (
+          <View key={item.id} style={styles.card}>
+            <Text style={styles.movieTitle}>{item.title}</Text>
+            <Text style={styles.movieInfo}>
+              {item.year} • {item.genre} • {item.rating}/10
+            </Text>
+
+            <Pressable
+              style={styles.primaryButton}
+              onPress={() => markAsWatched(item.id)}
+            >
+              <Text style={styles.primaryButtonText}>Mark as Watched</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.removeButton}
+              onPress={() => handleRemove(item.id, item.title)}
+            >
+              <Text style={styles.removeButtonText}>Remove</Text>
+            </Pressable>
+          </View>
+        ))
+      )}
+
+      <Text style={styles.sectionTitle}>Watched</Text>
+      {watchedMovies.length === 0 ? (
+        <Text style={styles.emptyText}>No watched movies yet.</Text>
+      ) : (
+        watchedMovies.map((item) => (
+          <View key={item.id} style={styles.card}>
+            <Text style={styles.movieTitle}>{item.title}</Text>
+            <Text style={styles.movieInfo}>
+              {item.year} • {item.genre} • {item.rating}/10
+            </Text>
+
+            <Text style={styles.userRatingText}>
+              Your Rating:{' '}
+              {item.userRating === null ? 'Not rated yet' : `${item.userRating}/10`}
+            </Text>
+
+            <View style={styles.ratingGrid}>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((number) => (
+                <Pressable
+                  key={number}
+                  style={[
+                    styles.ratingButton,
+                    item.userRating === number && styles.selectedRatingButton,
+                  ]}
+                  onPress={() => setUserRating(item.id, number)}
+                >
+                  <Text style={styles.ratingButtonText}>{number}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Pressable
+              style={styles.clearButton}
+              onPress={() => clearUserRating(item.id)}
+            >
+              <Text style={styles.clearButtonText}>Clear Rating</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={() => moveToWatchlist(item.id)}
+            >
+              <Text style={styles.secondaryButtonText}>Move Back to Watchlist</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.removeButton}
+              onPress={() => handleRemove(item.id, item.title)}
+            >
+              <Text style={styles.removeButtonText}>Remove</Text>
+            </Pressable>
+          </View>
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#121212',
+  },
+  content: {
+    padding: 20,
+    paddingBottom: 40,
+  },
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: '#121212',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  loadingText: {
+    color: '#d1d5db',
+    fontSize: 16,
+  },
+  title: {
+    color: '#ffffff',
+    fontSize: 28,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  count: {
+    color: '#9ca3af',
+    fontSize: 14,
+    marginBottom: 20,
+  },
+  sectionTitle: {
+    color: '#ffffff',
+    fontSize: 22,
+    fontWeight: '700',
+    marginBottom: 12,
+    marginTop: 8,
+  },
+  card: {
+    backgroundColor: '#1f2937',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#374151',
+    marginBottom: 12,
+  },
+  movieTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  movieInfo: {
+    color: '#9ca3af',
+    fontSize: 14,
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  userRatingText: {
+    color: '#fbbf24',
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 10,
+  },
+  ratingGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 10,
+  },
+  ratingButton: {
+    width: 42,
+    height: 42,
+    backgroundColor: '#374151',
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  selectedRatingButton: {
+    backgroundColor: '#ca8a04',
+  },
+  ratingButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  clearButton: {
+    backgroundColor: '#4b5563',
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  clearButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  primaryButton: {
+    backgroundColor: '#166534',
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  primaryButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  secondaryButton: {
+    backgroundColor: '#1d4ed8',
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  secondaryButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  removeButton: {
+    backgroundColor: '#7f1d1d',
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  removeButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  emptyText: {
+    color: '#9ca3af',
+    fontSize: 16,
+    marginBottom: 16,
+  },
+});

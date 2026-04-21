@@ -1,24 +1,21 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import 'react-native-reanimated';
-
-import { useColorScheme } from '@/hooks/use-color-scheme';
-
-export const unstable_settings = {
-  anchor: '(tabs)',
-};
+import { WatchlistStoreProvider } from '../src/context/watchlist-store';
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+    <WatchlistStoreProvider>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: '#121212' },
+          headerTintColor: '#ffffff',
+          contentStyle: { backgroundColor: '#121212' },
+        }}
+      >
+        <Stack.Screen name="index" options={{ title: 'Home' }} />
+        <Stack.Screen name="search" options={{ title: 'Search Movies' }} />
+        <Stack.Screen name="watchlist" options={{ title: 'My Watchlist' }} />
+        <Stack.Screen name="movie/[id]" options={{ title: 'Movie Details' }} />
       </Stack>
-      <StatusBar style="auto" />
-    </ThemeProvider>
+    </WatchlistStoreProvider>
   );
 }

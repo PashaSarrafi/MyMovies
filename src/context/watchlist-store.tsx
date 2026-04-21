@@ -1,0 +1,152 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+
+type MovieStatus = 'watchlist' | 'watched';
+
+type Movie = {
+  id: string;
+  title: string;
+  year: string;
+  genre: string;
+  rating: string;
+  description: string;
+  status: MovieStatus;
+  userRating: number | null;
+};
+
+type NewMovie = {
+  id: string;
+  title: string;
+  year: string;
+  genre: string;
+  rating: string;
+  description: string;
+};
+
+type WatchlistStoreType = {
+  watchlist: Movie[];
+  isLoaded: boolean;
+  addMovie: (movie: NewMovie) => void;
+  removeMovie: (id: string) => void;
+  markAsWatched: (id: string) => void;
+  moveToWatchlist: (id: string) => void;
+  setUserRating: (id: string, value: number) => void;
+  clearUserRating: (id: string) => void;
+};
+
+const STORAGE_KEY = 'movie-list-watchlist';
+
+const WatchlistStore = createContext<WatchlistStoreType | null>(null);
+
+export function WatchlistStoreProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const [watchlist, setWatchlist] = useState<Movie[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  useEffect(() => {
+    async function loadWatchlist() {
+      try {
+        const savedMovies = await AsyncStorage.getItem(STORAGE_KEY);
+
+        if (savedMovies) {
+          setWatchlist(JSON.parse(savedMovies));
+        }
+      } catch (error) {
+        console.log('Failed to load watchlist:', error);
+      } finally {
+        setIsLoaded(true);
+      }
+    }
+
+    loadWatchlist();
+  }, []);
+
+  useEffect(() => {
+    async function saveWatchlist() {
+      if (!isLoaded) return;
+
+      try {
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(watchlist));
+      } catch (error) {
+        console.log('Failed to save watchlist:', error);
+      }
+    }
+
+    saveWatchlist();
+  }, [watchlist, isLoaded]);
+
+  function addMovie(movie: NewMovie) {
+    setWatchlist((current) => {
+      const exists = current.some((item) => item.id === movie.id);
+      if (exists) return current;
+
+      return [...current, { ...movie, status: 'watchlist', userRating: null }];
+    });
+  }
+
+  function removeMovie(id: string) {
+    setWatchlist((current) => current.filter((item) => item.id !== id));
+  }
+
+  function markAsWatched(id: string) {
+    setWatchlist((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, status: 'watched' } : item
+      )
+    );
+  }
+
+  function moveToWatchlist(id: string) {
+    setWatchlist((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, status: 'watchlist' } : item
+      )
+    );
+  }
+
+  function setUserRating(id: string, value: number) {
+    setWatchlist((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, userRating: value } : item
+      )
+    );
+  }
+
+  function clearUserRating(id: string) {
+    setWatchlist((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, userRating: null } : item
+      )
+    );
+  }
+
+  return (
+    <WatchlistStore.Provider
+      value={{
+        watchlist,
+        isLoaded,
+        addMovie,
+        removeMovie,
+        markAsWatched,
+        moveToWatchlist,
+        setUserRating,
+        clearUserRating,
+      }}
+    >
+      {children}
+    </WatchlistStore.Provider>
+  );
+}
+
+export function useWatchlistStore() {
+  const context = useContext(WatchlistStore);
+
+  if (!context) {
+    throw new Error('useWatchlistStore must be used inside WatchlistStoreProvider');
+  }
+
+  return context;
+}
