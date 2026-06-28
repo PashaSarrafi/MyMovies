@@ -1,11 +1,14 @@
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+const APP_VERSION = '1.2.0';
+
 export default function Index() {
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>MovieList</Text>
+      <Text style={styles.title}>MyMovies</Text>
       <Text style={styles.subtitle}>My movie tracker app</Text>
+      <Text style={styles.version}>Version {APP_VERSION}</Text>
 
       <Link href="/search" asChild>
         <Pressable style={styles.button}>
@@ -15,7 +18,7 @@ export default function Index() {
 
       <Link href="/watchlist" asChild>
         <Pressable style={styles.button}>
-          <Text style={styles.buttonText}>My Watchlist</Text>
+          <Text style={styles.buttonText}>My Movies</Text>
         </Pressable>
       </Link>
     </View>
@@ -32,13 +35,18 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#ffffff',
-    fontSize: 32,
+    fontSize: 36,
     fontWeight: '700',
     marginBottom: 10,
   },
   subtitle: {
     color: '#d1d5db',
     fontSize: 18,
+    marginBottom: 8,
+  },
+  version: {
+    color: '#6b7280',
+    fontSize: 13,
     marginBottom: 24,
   },
   button: {
