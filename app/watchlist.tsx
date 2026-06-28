@@ -1,5 +1,6 @@
 import {
   Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -33,6 +34,22 @@ export default function WatchlistScreen() {
     ]);
   }
 
+  function renderPoster(posterPath?: string | null) {
+    const posterUrl = posterPath
+      ? `https://image.tmdb.org/t/p/w500${posterPath}`
+      : null;
+
+    if (!posterUrl) {
+      return (
+        <View style={styles.posterPlaceholder}>
+          <Text style={styles.posterPlaceholderText}>No Poster</Text>
+        </View>
+      );
+    }
+
+    return <Image source={{ uri: posterUrl }} style={styles.poster} />;
+  }
+
   if (!isLoaded) {
     return (
       <View style={styles.loadingContainer}>
@@ -54,10 +71,16 @@ export default function WatchlistScreen() {
       ) : (
         plannedMovies.map((item) => (
           <View key={item.id} style={styles.card}>
-            <Text style={styles.movieTitle}>{item.title}</Text>
-            <Text style={styles.movieInfo}>
-              {item.year} • {item.genre} • {item.rating}/10
-            </Text>
+            <View style={styles.cardTop}>
+              {renderPoster(item.posterPath)}
+
+              <View style={styles.cardText}>
+                <Text style={styles.movieTitle}>{item.title}</Text>
+                <Text style={styles.movieInfo}>
+                  {item.year} • {item.genre} • {item.rating}/10
+                </Text>
+              </View>
+            </View>
 
             <Pressable
               style={styles.primaryButton}
@@ -82,15 +105,23 @@ export default function WatchlistScreen() {
       ) : (
         watchedMovies.map((item) => (
           <View key={item.id} style={styles.card}>
-            <Text style={styles.movieTitle}>{item.title}</Text>
-            <Text style={styles.movieInfo}>
-              {item.year} • {item.genre} • {item.rating}/10
-            </Text>
+            <View style={styles.cardTop}>
+              {renderPoster(item.posterPath)}
 
-            <Text style={styles.userRatingText}>
-              Your Rating:{' '}
-              {item.userRating === null ? 'Not rated yet' : `${item.userRating}/10`}
-            </Text>
+              <View style={styles.cardText}>
+                <Text style={styles.movieTitle}>{item.title}</Text>
+                <Text style={styles.movieInfo}>
+                  {item.year} • {item.genre} • {item.rating}/10
+                </Text>
+
+                <Text style={styles.userRatingText}>
+                  Your Rating:{' '}
+                  {item.userRating == null
+                    ? 'Not rated yet'
+                    : `${item.userRating}/10`}
+                </Text>
+              </View>
+            </View>
 
             <View style={styles.ratingGrid}>
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((number) => (
@@ -180,6 +211,33 @@ const styles = StyleSheet.create({
     borderColor: '#374151',
     marginBottom: 12,
   },
+  cardTop: {
+    flexDirection: 'row',
+    marginBottom: 12,
+  },
+  poster: {
+    width: 70,
+    height: 105,
+    borderRadius: 8,
+    backgroundColor: '#374151',
+  },
+  posterPlaceholder: {
+    width: 70,
+    height: 105,
+    borderRadius: 8,
+    backgroundColor: '#374151',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  posterPlaceholderText: {
+    color: '#9ca3af',
+    fontSize: 11,
+    textAlign: 'center',
+  },
+  cardText: {
+    flex: 1,
+    marginLeft: 12,
+  },
   movieTitle: {
     color: '#ffffff',
     fontSize: 18,
@@ -195,7 +253,7 @@ const styles = StyleSheet.create({
     color: '#fbbf24',
     fontSize: 15,
     fontWeight: '600',
-    marginBottom: 10,
+    marginTop: 4,
   },
   ratingGrid: {
     flexDirection: 'row',

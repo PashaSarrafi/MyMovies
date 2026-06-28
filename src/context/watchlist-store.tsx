@@ -1,5 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 
 type MovieStatus = 'watchlist' | 'watched';
 
@@ -12,6 +18,7 @@ type Movie = {
   description: string;
   status: MovieStatus;
   userRating: number | null;
+  posterPath?: string | null;
 };
 
 type NewMovie = {
@@ -21,6 +28,7 @@ type NewMovie = {
   genre: string;
   rating: string;
   description: string;
+  posterPath?: string | null;
 };
 
 type WatchlistStoreType = {
@@ -83,7 +91,15 @@ export function WatchlistStoreProvider({
       const exists = current.some((item) => item.id === movie.id);
       if (exists) return current;
 
-      return [...current, { ...movie, status: 'watchlist', userRating: null }];
+      return [
+        ...current,
+        {
+          ...movie,
+          status: 'watchlist',
+          userRating: null,
+          posterPath: movie.posterPath ?? null,
+        },
+      ];
     });
   }
 

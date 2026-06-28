@@ -1,10 +1,28 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useWatchlistStore } from '../../src/context/watchlist-store';
 
 export default function MovieDetailsScreen() {
-  const { id, title, year, genre, rating, description } = useLocalSearchParams();
+  const { id, title, year, genre, rating, description, posterPath } =
+    useLocalSearchParams();
+
   const { addMovie } = useWatchlistStore();
+
+  const posterPathText = Array.isArray(posterPath)
+    ? posterPath[0]
+    : posterPath;
+
+  const posterUrl = posterPathText
+    ? `https://image.tmdb.org/t/p/w500${posterPathText}`
+    : null;
 
   function handleAddToWatchlist() {
     addMovie({
@@ -14,13 +32,22 @@ export default function MovieDetailsScreen() {
       genre: String(genre),
       rating: String(rating),
       description: String(description),
+      posterPath: posterPathText || null,
     });
 
     Alert.alert('Added', `${title} was added to your watchlist.`);
   }
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {posterUrl ? (
+        <Image source={{ uri: posterUrl }} style={styles.poster} />
+      ) : (
+        <View style={styles.posterPlaceholder}>
+          <Text style={styles.posterPlaceholderText}>No Poster</Text>
+        </View>
+      )}
+
       <Text style={styles.title}>{title}</Text>
 
       <Text style={styles.info}>
@@ -35,7 +62,7 @@ export default function MovieDetailsScreen() {
       <Pressable style={styles.button} onPress={handleAddToWatchlist}>
         <Text style={styles.buttonText}>Add to Watchlist</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -43,7 +70,32 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#121212',
+  },
+  content: {
     padding: 24,
+    paddingBottom: 40,
+  },
+  poster: {
+    width: 180,
+    height: 270,
+    borderRadius: 14,
+    alignSelf: 'center',
+    marginBottom: 24,
+    backgroundColor: '#374151',
+  },
+  posterPlaceholder: {
+    width: 180,
+    height: 270,
+    borderRadius: 14,
+    alignSelf: 'center',
+    marginBottom: 24,
+    backgroundColor: '#374151',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  posterPlaceholderText: {
+    color: '#9ca3af',
+    fontSize: 16,
   },
   title: {
     color: '#ffffff',

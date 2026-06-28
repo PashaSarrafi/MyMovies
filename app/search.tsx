@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -16,6 +17,7 @@ type TmdbMovie = {
   overview: string;
   release_date: string;
   vote_average: number;
+  poster_path: string | null;
 };
 
 export default function SearchScreen() {
@@ -40,25 +42,18 @@ export default function SearchScreen() {
       setSearched(true);
       setErrorMessage('');
 
-      const token = process.env.EXPO_PUBLIC_TMDB_API_KEY;
+      const apiKey = process.env.EXPO_PUBLIC_TMDB_API_KEY?.trim();
 
-      if (!token) {
-        setErrorMessage('TMDb token not found. Check your .env file.');
+      if (!apiKey) {
+        setErrorMessage('TMDb API key not found. Check your .env file.');
         setMovies([]);
         return;
       }
 
       const response = await fetch(
-        `https://api.themoviedb.org/3/search/movie?query=${encodeURIComponent(
+        `https://api.themoviedb.org/3/search/movie?api_key=${apiKey}&query=${encodeURIComponent(
           trimmedQuery
-        )}`,
-        {
-          method: 'GET',
-          headers: {
-            accept: 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-        }
+        )}`
       );
 
       const data = await response.json();
@@ -109,6 +104,15 @@ export default function SearchScreen() {
               ? item.release_date.slice(0, 4)
               : 'Unknown';
 
+            const rating =
+              typeof item.vote_average === 'number'
+                ? item.vote_average.toFixed(1)
+                : 'N/A';
+
+            const posterUrl = item.poster_path
+              ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+              : null;
+
             return (
               <Link
                 href={{
@@ -118,23 +122,31 @@ export default function SearchScreen() {
                     title: item.title,
                     year,
                     genre: 'Movie',
-                    rating: item.vote_average
-                      ? item.vote_average.toFixed(1)
-                      : 'N/A',
+                    rating,
                     description: item.overview || 'No description available.',
+                    posterPath: item.poster_path ?? '',
                   },
                 }}
                 asChild
               >
                 <Pressable style={styles.card}>
-                  <Text style={styles.movieTitle}>{item.title}</Text>
-                  <Text style={styles.movieInfo}>
-                    {year} •{' '}
-                    {typeof item.vote_average === 'number'
-                      ? item.vote_average.toFixed(1)
-                      : 'N/A'}
-                    /10
-                  </Text>
+                  {posterUrl ? (
+                    <Image source={{ uri: posterUrl }} style={styles.poster} />
+                  ) : (
+                    <View style={styles.posterPlaceholder}>
+                      <Text style={styles.posterPlaceholderText}>No Poster</Text>
+                    </View>
+                  )}
+
+                  <View style={styles.cardText}>
+                    <Text style={styles.movieTitle}>{item.title}</Text>
+                    <Text style={styles.movieInfo}>
+                      {year} • {rating}/10
+                    </Text>
+                    <Text numberOfLines={3} style={styles.overview}>
+                      {item.overview || 'No description available.'}
+                    </Text>
+                  </View>
                 </Pressable>
               </Link>
             );
@@ -194,11 +206,35 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#1f2937',
-    padding: 16,
+    padding: 12,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#374151',
     marginBottom: 12,
+    flexDirection: 'row',
+  },
+  poster: {
+    width: 80,
+    height: 120,
+    borderRadius: 8,
+    backgroundColor: '#374151',
+  },
+  posterPlaceholder: {
+    width: 80,
+    height: 120,
+    borderRadius: 8,
+    backgroundColor: '#374151',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  posterPlaceholderText: {
+    color: '#9ca3af',
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  cardText: {
+    flex: 1,
+    marginLeft: 12,
   },
   movieTitle: {
     color: '#ffffff',
@@ -209,6 +245,12 @@ const styles = StyleSheet.create({
     color: '#9ca3af',
     fontSize: 14,
     marginTop: 4,
+    marginBottom: 8,
+  },
+  overview: {
+    color: '#d1d5db',
+    fontSize: 13,
+    lineHeight: 18,
   },
   emptyContainer: {
     flexGrow: 1,
