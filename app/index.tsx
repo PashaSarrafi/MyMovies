@@ -21,6 +21,12 @@ export default function Index() {
           <Text style={styles.buttonText}>My Movies</Text>
         </Pressable>
       </Link>
+
+      <Link href="/recommendations" asChild>
+        <Pressable style={styles.button}>
+          <Text style={styles.buttonText}>Taste Profile</Text>
+        </Pressable>
+      </Link>
     </View>
   );
 }

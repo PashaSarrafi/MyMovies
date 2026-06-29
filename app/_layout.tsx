@@ -13,7 +13,11 @@ export default function RootLayout() {
       >
         <Stack.Screen name="index" options={{ title: 'Home' }} />
         <Stack.Screen name="search" options={{ title: 'Search Movies' }} />
-        <Stack.Screen name="watchlist" options={{ title: 'My Watchlist' }} />
+        <Stack.Screen name="watchlist" options={{ title: 'My Movies' }} />
+        <Stack.Screen
+          name="recommendations"
+          options={{ title: 'Taste Profile' }}
+        />
         <Stack.Screen name="movie/[id]" options={{ title: 'Movie Details' }} />
       </Stack>
     </WatchlistStoreProvider>
