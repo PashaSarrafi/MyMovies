@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Alert,
   Image,
@@ -41,6 +42,8 @@ export default function WatchlistScreen() {
     clearMovieHighlights,
   } = useWatchlistStore();
 
+  const [expandedMovieId, setExpandedMovieId] = useState<string | null>(null);
+
   const plannedMovies = watchlist.filter((movie) => movie.status === 'watchlist');
   const watchedMovies = watchlist.filter((movie) => movie.status === 'watched');
 
@@ -53,6 +56,10 @@ export default function WatchlistScreen() {
         onPress: () => removeMovie(id),
       },
     ]);
+  }
+
+  function toggleExpandedMovie(id: string) {
+    setExpandedMovieId((currentId) => (currentId === id ? null : id));
   }
 
   function renderPoster(posterPath?: string | null) {
@@ -69,6 +76,28 @@ export default function WatchlistScreen() {
     }
 
     return <Image source={{ uri: posterUrl }} style={styles.poster} />;
+  }
+
+  function renderHighlightSummary(highlights: string[]) {
+    if (highlights.length === 0) {
+      return <Text style={styles.noHighlightsText}>No highlights selected yet</Text>;
+    }
+
+    return (
+      <View style={styles.selectedHighlightRow}>
+        {highlights.slice(0, 3).map((highlight) => (
+          <View key={highlight} style={styles.smallHighlightChip}>
+            <Text style={styles.smallHighlightText}>{highlight}</Text>
+          </View>
+        ))}
+
+        {highlights.length > 3 && (
+          <View style={styles.smallHighlightChip}>
+            <Text style={styles.smallHighlightText}>+{highlights.length - 3}</Text>
+          </View>
+        )}
+      </View>
+    );
   }
 
   if (!isLoaded) {
@@ -126,106 +155,125 @@ export default function WatchlistScreen() {
       ) : (
         watchedMovies.map((item) => {
           const selectedHighlights = item.highlights ?? [];
+          const isExpanded = expandedMovieId === item.id;
 
           return (
             <View key={item.id} style={styles.card}>
-              <View style={styles.cardTop}>
-                {renderPoster(item.posterPath)}
+              <Pressable onPress={() => toggleExpandedMovie(item.id)}>
+                <View style={styles.cardTop}>
+                  {renderPoster(item.posterPath)}
 
-                <View style={styles.cardText}>
-                  <Text style={styles.movieTitle}>{item.title}</Text>
-                  <Text style={styles.movieInfo}>
-                    {item.year} • {item.genre} • {item.rating}/10
-                  </Text>
+                  <View style={styles.cardText}>
+                    <Text style={styles.movieTitle}>{item.title}</Text>
+                    <Text style={styles.movieInfo}>
+                      {item.year} • {item.genre} • {item.rating}/10
+                    </Text>
 
-                  <Text style={styles.userRatingText}>
-                    Your Rating:{' '}
-                    {item.userRating == null
-                      ? 'Not rated yet'
-                      : `${item.userRating}/10`}
-                  </Text>
+                    <Text style={styles.userRatingText}>
+                      Your Rating:{' '}
+                      {item.userRating == null
+                        ? 'Not rated yet'
+                        : `${item.userRating}/10`}
+                    </Text>
+
+                    {renderHighlightSummary(selectedHighlights)}
+
+                    <Text style={styles.expandText}>
+                      {isExpanded ? 'Tap to hide review' : 'Tap to view review'}
+                    </Text>
+                  </View>
                 </View>
-              </View>
-
-              <View style={styles.ratingGrid}>
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((number) => (
-                  <Pressable
-                    key={number}
-                    style={[
-                      styles.ratingButton,
-                      item.userRating === number && styles.selectedRatingButton,
-                    ]}
-                    onPress={() => setUserRating(item.id, number)}
-                  >
-                    <Text style={styles.ratingButtonText}>{number}</Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Pressable
-                style={styles.clearButton}
-                onPress={() => clearUserRating(item.id)}
-              >
-                <Text style={styles.clearButtonText}>Clear Rating</Text>
               </Pressable>
 
-              <Text style={styles.highlightTitle}>Highlights</Text>
-              <Text style={styles.highlightSubtitle}>
-                Pick what stood out about this movie.
-              </Text>
+              {isExpanded && (
+                <View style={styles.expandedContent}>
+                  <Text style={styles.reviewSectionTitle}>Your Rating</Text>
 
-              <View style={styles.highlightGrid}>
-                {HIGHLIGHT_OPTIONS.map((highlight) => {
-                  const isSelected = selectedHighlights.includes(highlight);
-
-                  return (
-                    <Pressable
-                      key={highlight}
-                      style={[
-                        styles.highlightButton,
-                        isSelected && styles.selectedHighlightButton,
-                      ]}
-                      onPress={() => toggleMovieHighlight(item.id, highlight)}
-                    >
-                      <Text
+                  <View style={styles.ratingGrid}>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((number) => (
+                      <Pressable
+                        key={number}
                         style={[
-                          styles.highlightButtonText,
-                          isSelected && styles.selectedHighlightButtonText,
+                          styles.ratingButton,
+                          item.userRating === number &&
+                            styles.selectedRatingButton,
                         ]}
+                        onPress={() => setUserRating(item.id, number)}
                       >
-                        {highlight}
+                        <Text style={styles.ratingButtonText}>{number}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+
+                  <Pressable
+                    style={styles.clearButton}
+                    onPress={() => clearUserRating(item.id)}
+                  >
+                    <Text style={styles.clearButtonText}>Clear Rating</Text>
+                  </Pressable>
+
+                  <Text style={styles.highlightTitle}>Highlights</Text>
+                  <Text style={styles.highlightSubtitle}>
+                    Pick what stood out about this movie.
+                  </Text>
+
+                  <View style={styles.highlightGrid}>
+                    {HIGHLIGHT_OPTIONS.map((highlight) => {
+                      const isSelected = selectedHighlights.includes(highlight);
+
+                      return (
+                        <Pressable
+                          key={highlight}
+                          style={[
+                            styles.highlightButton,
+                            isSelected && styles.selectedHighlightButton,
+                          ]}
+                          onPress={() =>
+                            toggleMovieHighlight(item.id, highlight)
+                          }
+                        >
+                          <Text
+                            style={[
+                              styles.highlightButtonText,
+                              isSelected &&
+                                styles.selectedHighlightButtonText,
+                            ]}
+                          >
+                            {highlight}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  {selectedHighlights.length > 0 && (
+                    <Pressable
+                      style={styles.clearHighlightsButton}
+                      onPress={() => clearMovieHighlights(item.id)}
+                    >
+                      <Text style={styles.clearHighlightsButtonText}>
+                        Clear Highlights
                       </Text>
                     </Pressable>
-                  );
-                })}
-              </View>
+                  )}
 
-              {selectedHighlights.length > 0 && (
-                <Pressable
-                  style={styles.clearHighlightsButton}
-                  onPress={() => clearMovieHighlights(item.id)}
-                >
-                  <Text style={styles.clearHighlightsButtonText}>
-                    Clear Highlights
-                  </Text>
-                </Pressable>
+                  <Pressable
+                    style={styles.secondaryButton}
+                    onPress={() => moveToWatchlist(item.id)}
+                  >
+                    <Text style={styles.secondaryButtonText}>
+                      Move Back to Watchlist
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={styles.removeButton}
+                    onPress={() => handleRemove(item.id, item.title)}
+                  >
+                    <Text style={styles.removeButtonText}>Remove</Text>
+                  </Pressable>
+                </View>
               )}
-
-              <Pressable
-                style={styles.secondaryButton}
-                onPress={() => moveToWatchlist(item.id)}
-              >
-                <Text style={styles.secondaryButtonText}>
-                  Move Back to Watchlist
-                </Text>
-              </Pressable>
-
-              <Pressable
-                style={styles.removeButton}
-                onPress={() => handleRemove(item.id, item.title)}
-              >
-                <Text style={styles.removeButtonText}>Remove</Text>
-              </Pressable>
             </View>
           );
         })
@@ -282,7 +330,6 @@ const styles = StyleSheet.create({
   },
   cardTop: {
     flexDirection: 'row',
-    marginBottom: 12,
   },
   poster: {
     width: 70,
@@ -316,13 +363,53 @@ const styles = StyleSheet.create({
     color: '#9ca3af',
     fontSize: 14,
     marginTop: 4,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   userRatingText: {
     color: '#fbbf24',
     fontSize: 15,
     fontWeight: '600',
-    marginTop: 4,
+    marginBottom: 8,
+  },
+  selectedHighlightRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 8,
+  },
+  smallHighlightChip: {
+    backgroundColor: '#2563eb',
+    borderRadius: 999,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    marginRight: 6,
+    marginBottom: 6,
+  },
+  smallHighlightText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  noHighlightsText: {
+    color: '#9ca3af',
+    fontSize: 13,
+    marginBottom: 8,
+  },
+  expandText: {
+    color: '#60a5fa',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  expandedContent: {
+    marginTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#374151',
+    paddingTop: 16,
+  },
+  reviewSectionTitle: {
+    color: '#ffffff',
+    fontSize: 17,
+    fontWeight: '700',
+    marginBottom: 10,
   },
   ratingGrid: {
     flexDirection: 'row',
@@ -415,6 +502,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     marginBottom: 10,
+    marginTop: 12,
   },
   primaryButtonText: {
     color: '#ffffff',
