@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   Alert,
   Image,
@@ -38,16 +38,24 @@ export default function MovieDetailsScreen() {
     posterPath: posterPathText || null,
   };
 
+  function goToMovieReview() {
+    router.push({
+      pathname: '/watchlist',
+      params: {
+        expandMovieId: movieId,
+      },
+    });
+  }
+
   function handleAddToPlanToWatch() {
     addMovie(movieToSave);
 
     Alert.alert('Added', `${title} was added to your plan-to-watch list.`);
   }
 
-  function handleAddToWatched() {
+  function handleWatchedButtonPress() {
     addWatchedMovie(movieToSave);
-
-    Alert.alert('Added', `${title} was added to your watched movies.`);
+    goToMovieReview();
   }
 
   return (
@@ -95,17 +103,10 @@ export default function MovieDetailsScreen() {
         </Text>
       </Pressable>
 
-      <Pressable
-        style={[
-          styles.watchedButton,
-          existingMovie?.status === 'watched' && styles.disabledButton,
-        ]}
-        onPress={handleAddToWatched}
-        disabled={existingMovie?.status === 'watched'}
-      >
+      <Pressable style={styles.watchedButton} onPress={handleWatchedButtonPress}>
         <Text style={styles.buttonText}>
           {existingMovie?.status === 'watched'
-            ? 'Already Watched'
+            ? 'Review Watched Movie'
             : 'Add to Watched'}
         </Text>
       </Pressable>

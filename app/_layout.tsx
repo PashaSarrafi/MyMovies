@@ -11,7 +11,7 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: '#121212' },
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'Home' }} />
+        <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="search" options={{ title: 'Search Movies' }} />
         <Stack.Screen name="watchlist" options={{ title: 'My Movies' }} />
         <Stack.Screen
