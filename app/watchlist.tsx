@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Image,
@@ -29,6 +30,19 @@ const HIGHLIGHT_OPTIONS = [
   'Comfort Movie',
 ];
 
+type MovieItem = {
+  id: string;
+  title: string;
+  year: string;
+  genre: string;
+  rating: string;
+  description: string;
+  status: 'watchlist' | 'watched';
+  userRating: number | null;
+  posterPath?: string | null;
+  highlights: string[];
+};
+
 export default function WatchlistScreen() {
   const {
     watchlist,
@@ -42,10 +56,33 @@ export default function WatchlistScreen() {
     clearMovieHighlights,
   } = useWatchlistStore();
 
+  const params = useLocalSearchParams();
+
+  const expandMovieIdParam = Array.isArray(params.expandMovieId)
+    ? params.expandMovieId[0]
+    : params.expandMovieId;
+
   const [expandedMovieId, setExpandedMovieId] = useState<string | null>(null);
+  const [reviewFocusId, setReviewFocusId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof expandMovieIdParam === 'string' && expandMovieIdParam.length > 0) {
+      setExpandedMovieId(expandMovieIdParam);
+      setReviewFocusId(expandMovieIdParam);
+    }
+  }, [expandMovieIdParam]);
 
   const plannedMovies = watchlist.filter((movie) => movie.status === 'watchlist');
   const watchedMovies = watchlist.filter((movie) => movie.status === 'watched');
+
+  const reviewFocusMovie =
+    reviewFocusId == null
+      ? null
+      : watchedMovies.find((movie) => movie.id === reviewFocusId) ?? null;
+
+  const watchedMoviesWithoutFocus = reviewFocusMovie
+    ? watchedMovies.filter((movie) => movie.id !== reviewFocusMovie.id)
+    : watchedMovies;
 
   function handleRemove(id: string, title: string) {
     Alert.alert('Remove Movie', `Remove ${title} from your list?`, [
@@ -53,13 +90,28 @@ export default function WatchlistScreen() {
       {
         text: 'Remove',
         style: 'destructive',
-        onPress: () => removeMovie(id),
+        onPress: () => {
+          removeMovie(id);
+
+          if (reviewFocusId === id) {
+            setReviewFocusId(null);
+          }
+
+          if (expandedMovieId === id) {
+            setExpandedMovieId(null);
+          }
+        },
       },
     ]);
   }
 
   function toggleExpandedMovie(id: string) {
     setExpandedMovieId((currentId) => (currentId === id ? null : id));
+  }
+
+  function dismissReviewNow() {
+    setReviewFocusId(null);
+    setExpandedMovieId(null);
   }
 
   function renderPoster(posterPath?: string | null) {
@@ -100,6 +152,135 @@ export default function WatchlistScreen() {
     );
   }
 
+  function renderWatchedMovieCard(item: MovieItem, forceExpanded = false) {
+    const selectedHighlights = item.highlights ?? [];
+    const isExpanded = forceExpanded || expandedMovieId === item.id;
+
+    return (
+      <View key={item.id} style={styles.card}>
+        <Pressable onPress={() => toggleExpandedMovie(item.id)}>
+          <View style={styles.cardTop}>
+            {renderPoster(item.posterPath)}
+
+            <View style={styles.cardText}>
+              <Text style={styles.movieTitle}>{item.title}</Text>
+              <Text style={styles.movieInfo}>
+                {item.year} • {item.genre} • {item.rating}/10
+              </Text>
+
+              <Text style={styles.userRatingText}>
+                Your Rating:{' '}
+                {item.userRating == null ? 'Not rated yet' : `${item.userRating}/10`}
+              </Text>
+
+              {renderHighlightSummary(selectedHighlights)}
+
+              <Text style={styles.expandText}>
+                {isExpanded ? 'Tap to hide review' : 'Tap to view review'}
+              </Text>
+            </View>
+          </View>
+        </Pressable>
+
+        {isExpanded && (
+          <View style={styles.expandedContent}>
+            <Text style={styles.reviewSectionTitle}>Your Rating</Text>
+
+            <View style={styles.ratingGrid}>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((number) => (
+                <Pressable
+                  key={number}
+                  style={[
+                    styles.ratingButton,
+                    item.userRating === number && styles.selectedRatingButton,
+                  ]}
+                  onPress={() => setUserRating(item.id, number)}
+                >
+                  <Text style={styles.ratingButtonText}>{number}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Pressable
+              style={styles.clearButton}
+              onPress={() => clearUserRating(item.id)}
+            >
+              <Text style={styles.clearButtonText}>Clear Rating</Text>
+            </Pressable>
+
+            <Text style={styles.highlightTitle}>Highlights</Text>
+            <Text style={styles.highlightSubtitle}>
+              Pick what stood out about this movie.
+            </Text>
+
+            <View style={styles.highlightGrid}>
+              {HIGHLIGHT_OPTIONS.map((highlight) => {
+                const isSelected = selectedHighlights.includes(highlight);
+
+                return (
+                  <Pressable
+                    key={highlight}
+                    style={[
+                      styles.highlightButton,
+                      isSelected && styles.selectedHighlightButton,
+                    ]}
+                    onPress={() => toggleMovieHighlight(item.id, highlight)}
+                  >
+                    <Text
+                      style={[
+                        styles.highlightButtonText,
+                        isSelected && styles.selectedHighlightButtonText,
+                      ]}
+                    >
+                      {highlight}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {selectedHighlights.length > 0 && (
+              <Pressable
+                style={styles.clearHighlightsButton}
+                onPress={() => clearMovieHighlights(item.id)}
+              >
+                <Text style={styles.clearHighlightsButtonText}>
+                  Clear Highlights
+                </Text>
+              </Pressable>
+            )}
+
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={() => {
+                moveToWatchlist(item.id);
+
+                if (reviewFocusId === item.id) {
+                  setReviewFocusId(null);
+                }
+
+                if (expandedMovieId === item.id) {
+                  setExpandedMovieId(null);
+                }
+              }}
+            >
+              <Text style={styles.secondaryButtonText}>
+                Move Back to Plan to Watch
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.removeButton}
+              onPress={() => handleRemove(item.id, item.title)}
+            >
+              <Text style={styles.removeButtonText}>Remove</Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+    );
+  }
+
   if (!isLoaded) {
     return (
       <View style={styles.loadingContainer}>
@@ -114,6 +295,24 @@ export default function WatchlistScreen() {
       <Text style={styles.count}>
         {watchlist.length} movie{watchlist.length !== 1 ? 's' : ''} total
       </Text>
+
+      {reviewFocusMovie && (
+        <>
+          <View style={styles.reviewNowHeader}>
+            <Text style={styles.reviewNowTitle}>Review Now</Text>
+
+            <Pressable onPress={dismissReviewNow}>
+              <Text style={styles.dismissText}>Dismiss</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.reviewNowSubtitle}>
+            Finish rating and highlighting the movie you just opened.
+          </Text>
+
+          {renderWatchedMovieCard(reviewFocusMovie, true)}
+        </>
+      )}
 
       <Text style={styles.sectionTitle}>Plan to Watch</Text>
       {plannedMovies.length === 0 ? (
@@ -134,9 +333,13 @@ export default function WatchlistScreen() {
 
             <Pressable
               style={styles.primaryButton}
-              onPress={() => markAsWatched(item.id)}
+              onPress={() => {
+                markAsWatched(item.id);
+                setReviewFocusId(item.id);
+                setExpandedMovieId(item.id);
+              }}
             >
-              <Text style={styles.primaryButtonText}>Move to Watched</Text>
+              <Text style={styles.primaryButtonText}>Move to Watched & Review</Text>
             </Pressable>
 
             <Pressable
@@ -150,133 +353,12 @@ export default function WatchlistScreen() {
       )}
 
       <Text style={styles.sectionTitle}>Watched</Text>
-      {watchedMovies.length === 0 ? (
-        <Text style={styles.emptyText}>No watched movies yet.</Text>
+      {watchedMoviesWithoutFocus.length === 0 ? (
+        <Text style={styles.emptyText}>
+          {reviewFocusMovie ? 'No other watched movies yet.' : 'No watched movies yet.'}
+        </Text>
       ) : (
-        watchedMovies.map((item) => {
-          const selectedHighlights = item.highlights ?? [];
-          const isExpanded = expandedMovieId === item.id;
-
-          return (
-            <View key={item.id} style={styles.card}>
-              <Pressable onPress={() => toggleExpandedMovie(item.id)}>
-                <View style={styles.cardTop}>
-                  {renderPoster(item.posterPath)}
-
-                  <View style={styles.cardText}>
-                    <Text style={styles.movieTitle}>{item.title}</Text>
-                    <Text style={styles.movieInfo}>
-                      {item.year} • {item.genre} • {item.rating}/10
-                    </Text>
-
-                    <Text style={styles.userRatingText}>
-                      Your Rating:{' '}
-                      {item.userRating == null
-                        ? 'Not rated yet'
-                        : `${item.userRating}/10`}
-                    </Text>
-
-                    {renderHighlightSummary(selectedHighlights)}
-
-                    <Text style={styles.expandText}>
-                      {isExpanded ? 'Tap to hide review' : 'Tap to view review'}
-                    </Text>
-                  </View>
-                </View>
-              </Pressable>
-
-              {isExpanded && (
-                <View style={styles.expandedContent}>
-                  <Text style={styles.reviewSectionTitle}>Your Rating</Text>
-
-                  <View style={styles.ratingGrid}>
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((number) => (
-                      <Pressable
-                        key={number}
-                        style={[
-                          styles.ratingButton,
-                          item.userRating === number &&
-                            styles.selectedRatingButton,
-                        ]}
-                        onPress={() => setUserRating(item.id, number)}
-                      >
-                        <Text style={styles.ratingButtonText}>{number}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-
-                  <Pressable
-                    style={styles.clearButton}
-                    onPress={() => clearUserRating(item.id)}
-                  >
-                    <Text style={styles.clearButtonText}>Clear Rating</Text>
-                  </Pressable>
-
-                  <Text style={styles.highlightTitle}>Highlights</Text>
-                  <Text style={styles.highlightSubtitle}>
-                    Pick what stood out about this movie.
-                  </Text>
-
-                  <View style={styles.highlightGrid}>
-                    {HIGHLIGHT_OPTIONS.map((highlight) => {
-                      const isSelected = selectedHighlights.includes(highlight);
-
-                      return (
-                        <Pressable
-                          key={highlight}
-                          style={[
-                            styles.highlightButton,
-                            isSelected && styles.selectedHighlightButton,
-                          ]}
-                          onPress={() =>
-                            toggleMovieHighlight(item.id, highlight)
-                          }
-                        >
-                          <Text
-                            style={[
-                              styles.highlightButtonText,
-                              isSelected &&
-                                styles.selectedHighlightButtonText,
-                            ]}
-                          >
-                            {highlight}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-
-                  {selectedHighlights.length > 0 && (
-                    <Pressable
-                      style={styles.clearHighlightsButton}
-                      onPress={() => clearMovieHighlights(item.id)}
-                    >
-                      <Text style={styles.clearHighlightsButtonText}>
-                        Clear Highlights
-                      </Text>
-                    </Pressable>
-                  )}
-
-                  <Pressable
-                    style={styles.secondaryButton}
-                    onPress={() => moveToWatchlist(item.id)}
-                  >
-                    <Text style={styles.secondaryButtonText}>
-                      Move Back to Plan to Watch
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    style={styles.removeButton}
-                    onPress={() => handleRemove(item.id, item.title)}
-                  >
-                    <Text style={styles.removeButtonText}>Remove</Text>
-                  </Pressable>
-                </View>
-              )}
-            </View>
-          );
-        })
+        watchedMoviesWithoutFocus.map((item) => renderWatchedMovieCard(item))
       )}
     </ScrollView>
   );
@@ -312,6 +394,28 @@ const styles = StyleSheet.create({
     color: '#9ca3af',
     fontSize: 14,
     marginBottom: 20,
+  },
+  reviewNowHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  reviewNowTitle: {
+    color: '#ffffff',
+    fontSize: 24,
+    fontWeight: '800',
+  },
+  dismissText: {
+    color: '#60a5fa',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  reviewNowSubtitle: {
+    color: '#9ca3af',
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 12,
   },
   sectionTitle: {
     color: '#ffffff',
