@@ -115,9 +115,9 @@ export default function WatchlistScreen() {
         {watchlist.length} movie{watchlist.length !== 1 ? 's' : ''} total
       </Text>
 
-      <Text style={styles.sectionTitle}>Watchlist</Text>
+      <Text style={styles.sectionTitle}>Plan to Watch</Text>
       {plannedMovies.length === 0 ? (
-        <Text style={styles.emptyText}>No movies in your watchlist.</Text>
+        <Text style={styles.emptyText}>No movies in your plan-to-watch list.</Text>
       ) : (
         plannedMovies.map((item) => (
           <View key={item.id} style={styles.card}>
@@ -136,7 +136,7 @@ export default function WatchlistScreen() {
               style={styles.primaryButton}
               onPress={() => markAsWatched(item.id)}
             >
-              <Text style={styles.primaryButtonText}>Mark as Watched</Text>
+              <Text style={styles.primaryButtonText}>Move to Watched</Text>
             </Pressable>
 
             <Pressable
@@ -262,7 +262,7 @@ export default function WatchlistScreen() {
                     onPress={() => moveToWatchlist(item.id)}
                   >
                     <Text style={styles.secondaryButtonText}>
-                      Move Back to Watchlist
+                      Move Back to Plan to Watch
                     </Text>
                   </Pressable>
 

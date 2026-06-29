@@ -35,7 +35,7 @@ export default function MovieDetailsScreen() {
       posterPath: posterPathText || null,
     });
 
-    Alert.alert('Added', `${title} was added to your watchlist.`);
+    Alert.alert('Added', `${title} was added to your plan-to-watch list.`);
   }
 
   return (
@@ -60,7 +60,7 @@ export default function MovieDetailsScreen() {
       <Text style={styles.description}>{description}</Text>
 
       <Pressable style={styles.button} onPress={handleAddToWatchlist}>
-        <Text style={styles.buttonText}>Add to Watchlist</Text>
+        <Text style={styles.buttonText}>Add to Plan to Watch</Text>
       </Pressable>
     </ScrollView>
   );
