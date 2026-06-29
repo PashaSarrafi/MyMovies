@@ -9,6 +9,25 @@ import {
 } from 'react-native';
 import { useWatchlistStore } from '../src/context/watchlist-store';
 
+const HIGHLIGHT_OPTIONS = [
+  'Great Acting',
+  'Strong Story',
+  'Funny',
+  'Emotional',
+  'Suspenseful',
+  'Dark',
+  'Beautiful Visuals',
+  'Great Soundtrack',
+  'Mind-Bending',
+  'Rewatchable',
+  'Fast-Paced',
+  'Slow Burn',
+  'Creative',
+  'Great Ending',
+  'Character-Driven',
+  'Comfort Movie',
+];
+
 export default function WatchlistScreen() {
   const {
     watchlist,
@@ -18,6 +37,8 @@ export default function WatchlistScreen() {
     moveToWatchlist,
     setUserRating,
     clearUserRating,
+    toggleMovieHighlight,
+    clearMovieHighlights,
   } = useWatchlistStore();
 
   const plannedMovies = watchlist.filter((movie) => movie.status === 'watchlist');
@@ -103,63 +124,111 @@ export default function WatchlistScreen() {
       {watchedMovies.length === 0 ? (
         <Text style={styles.emptyText}>No watched movies yet.</Text>
       ) : (
-        watchedMovies.map((item) => (
-          <View key={item.id} style={styles.card}>
-            <View style={styles.cardTop}>
-              {renderPoster(item.posterPath)}
+        watchedMovies.map((item) => {
+          const selectedHighlights = item.highlights ?? [];
 
-              <View style={styles.cardText}>
-                <Text style={styles.movieTitle}>{item.title}</Text>
-                <Text style={styles.movieInfo}>
-                  {item.year} • {item.genre} • {item.rating}/10
-                </Text>
+          return (
+            <View key={item.id} style={styles.card}>
+              <View style={styles.cardTop}>
+                {renderPoster(item.posterPath)}
 
-                <Text style={styles.userRatingText}>
-                  Your Rating:{' '}
-                  {item.userRating == null
-                    ? 'Not rated yet'
-                    : `${item.userRating}/10`}
-                </Text>
+                <View style={styles.cardText}>
+                  <Text style={styles.movieTitle}>{item.title}</Text>
+                  <Text style={styles.movieInfo}>
+                    {item.year} • {item.genre} • {item.rating}/10
+                  </Text>
+
+                  <Text style={styles.userRatingText}>
+                    Your Rating:{' '}
+                    {item.userRating == null
+                      ? 'Not rated yet'
+                      : `${item.userRating}/10`}
+                  </Text>
+                </View>
               </View>
-            </View>
 
-            <View style={styles.ratingGrid}>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((number) => (
+              <View style={styles.ratingGrid}>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((number) => (
+                  <Pressable
+                    key={number}
+                    style={[
+                      styles.ratingButton,
+                      item.userRating === number && styles.selectedRatingButton,
+                    ]}
+                    onPress={() => setUserRating(item.id, number)}
+                  >
+                    <Text style={styles.ratingButtonText}>{number}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Pressable
+                style={styles.clearButton}
+                onPress={() => clearUserRating(item.id)}
+              >
+                <Text style={styles.clearButtonText}>Clear Rating</Text>
+              </Pressable>
+
+              <Text style={styles.highlightTitle}>Highlights</Text>
+              <Text style={styles.highlightSubtitle}>
+                Pick what stood out about this movie.
+              </Text>
+
+              <View style={styles.highlightGrid}>
+                {HIGHLIGHT_OPTIONS.map((highlight) => {
+                  const isSelected = selectedHighlights.includes(highlight);
+
+                  return (
+                    <Pressable
+                      key={highlight}
+                      style={[
+                        styles.highlightButton,
+                        isSelected && styles.selectedHighlightButton,
+                      ]}
+                      onPress={() => toggleMovieHighlight(item.id, highlight)}
+                    >
+                      <Text
+                        style={[
+                          styles.highlightButtonText,
+                          isSelected && styles.selectedHighlightButtonText,
+                        ]}
+                      >
+                        {highlight}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {selectedHighlights.length > 0 && (
                 <Pressable
-                  key={number}
-                  style={[
-                    styles.ratingButton,
-                    item.userRating === number && styles.selectedRatingButton,
-                  ]}
-                  onPress={() => setUserRating(item.id, number)}
+                  style={styles.clearHighlightsButton}
+                  onPress={() => clearMovieHighlights(item.id)}
                 >
-                  <Text style={styles.ratingButtonText}>{number}</Text>
+                  <Text style={styles.clearHighlightsButtonText}>
+                    Clear Highlights
+                  </Text>
                 </Pressable>
-              ))}
+              )}
+
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => moveToWatchlist(item.id)}
+              >
+                <Text style={styles.secondaryButtonText}>
+                  Move Back to Watchlist
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.removeButton}
+                onPress={() => handleRemove(item.id, item.title)}
+              >
+                <Text style={styles.removeButtonText}>Remove</Text>
+              </Pressable>
             </View>
-
-            <Pressable
-              style={styles.clearButton}
-              onPress={() => clearUserRating(item.id)}
-            >
-              <Text style={styles.clearButtonText}>Clear Rating</Text>
-            </Pressable>
-
-            <Pressable
-              style={styles.secondaryButton}
-              onPress={() => moveToWatchlist(item.id)}
-            >
-              <Text style={styles.secondaryButtonText}>Move Back to Watchlist</Text>
-            </Pressable>
-
-            <Pressable
-              style={styles.removeButton}
-              onPress={() => handleRemove(item.id, item.title)}
-            >
-              <Text style={styles.removeButtonText}>Remove</Text>
-            </Pressable>
-          </View>
-        ))
+          );
+        })
       )}
     </ScrollView>
   );
@@ -283,9 +352,59 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 16,
   },
   clearButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  highlightTitle: {
+    color: '#ffffff',
+    fontSize: 17,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  highlightSubtitle: {
+    color: '#9ca3af',
+    fontSize: 13,
+    marginBottom: 10,
+  },
+  highlightGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 10,
+  },
+  highlightButton: {
+    backgroundColor: '#374151',
+    borderWidth: 1,
+    borderColor: '#4b5563',
+    borderRadius: 999,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  selectedHighlightButton: {
+    backgroundColor: '#2563eb',
+    borderColor: '#60a5fa',
+  },
+  highlightButtonText: {
+    color: '#d1d5db',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  selectedHighlightButtonText: {
+    color: '#ffffff',
+  },
+  clearHighlightsButton: {
+    backgroundColor: '#4b5563',
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  clearHighlightsButtonText: {
     color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',

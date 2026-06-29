@@ -19,6 +19,7 @@ type Movie = {
   status: MovieStatus;
   userRating: number | null;
   posterPath?: string | null;
+  highlights: string[];
 };
 
 type NewMovie = {
@@ -40,6 +41,8 @@ type WatchlistStoreType = {
   moveToWatchlist: (id: string) => void;
   setUserRating: (id: string, value: number) => void;
   clearUserRating: (id: string) => void;
+  toggleMovieHighlight: (id: string, highlight: string) => void;
+  clearMovieHighlights: (id: string) => void;
 };
 
 const STORAGE_KEY = 'movie-list-watchlist';
@@ -60,7 +63,14 @@ export function WatchlistStoreProvider({
         const savedMovies = await AsyncStorage.getItem(STORAGE_KEY);
 
         if (savedMovies) {
-          setWatchlist(JSON.parse(savedMovies));
+          const parsedMovies = JSON.parse(savedMovies);
+
+          const updatedMovies = parsedMovies.map((movie: Movie) => ({
+            ...movie,
+            highlights: movie.highlights ?? [],
+          }));
+
+          setWatchlist(updatedMovies);
         }
       } catch (error) {
         console.log('Failed to load watchlist:', error);
@@ -98,6 +108,7 @@ export function WatchlistStoreProvider({
           status: 'watchlist',
           userRating: null,
           posterPath: movie.posterPath ?? null,
+          highlights: [],
         },
       ];
     });
@@ -139,6 +150,32 @@ export function WatchlistStoreProvider({
     );
   }
 
+  function toggleMovieHighlight(id: string, highlight: string) {
+    setWatchlist((current) =>
+      current.map((item) => {
+        if (item.id !== id) return item;
+
+        const currentHighlights = item.highlights ?? [];
+        const alreadySelected = currentHighlights.includes(highlight);
+
+        return {
+          ...item,
+          highlights: alreadySelected
+            ? currentHighlights.filter((selected) => selected !== highlight)
+            : [...currentHighlights, highlight],
+        };
+      })
+    );
+  }
+
+  function clearMovieHighlights(id: string) {
+    setWatchlist((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, highlights: [] } : item
+      )
+    );
+  }
+
   return (
     <WatchlistStore.Provider
       value={{
@@ -150,6 +187,8 @@ export function WatchlistStoreProvider({
         moveToWatchlist,
         setUserRating,
         clearUserRating,
+        toggleMovieHighlight,
+        clearMovieHighlights,
       }}
     >
       {children}
