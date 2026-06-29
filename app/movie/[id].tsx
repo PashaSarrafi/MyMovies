@@ -14,7 +14,11 @@ export default function MovieDetailsScreen() {
   const { id, title, year, genre, rating, description, posterPath } =
     useLocalSearchParams();
 
-  const { addMovie } = useWatchlistStore();
+  const { watchlist, addMovie, addWatchedMovie } = useWatchlistStore();
+
+  const movieId = String(id);
+
+  const existingMovie = watchlist.find((movie) => movie.id === movieId);
 
   const posterPathText = Array.isArray(posterPath)
     ? posterPath[0]
@@ -24,18 +28,26 @@ export default function MovieDetailsScreen() {
     ? `https://image.tmdb.org/t/p/w500${posterPathText}`
     : null;
 
-  function handleAddToWatchlist() {
-    addMovie({
-      id: String(id),
-      title: String(title),
-      year: String(year),
-      genre: String(genre),
-      rating: String(rating),
-      description: String(description),
-      posterPath: posterPathText || null,
-    });
+  const movieToSave = {
+    id: movieId,
+    title: String(title),
+    year: String(year),
+    genre: String(genre),
+    rating: String(rating),
+    description: String(description),
+    posterPath: posterPathText || null,
+  };
+
+  function handleAddToPlanToWatch() {
+    addMovie(movieToSave);
 
     Alert.alert('Added', `${title} was added to your plan-to-watch list.`);
+  }
+
+  function handleAddToWatched() {
+    addWatchedMovie(movieToSave);
+
+    Alert.alert('Added', `${title} was added to your watched movies.`);
   }
 
   return (
@@ -56,11 +68,46 @@ export default function MovieDetailsScreen() {
 
       <Text style={styles.rating}>Community Rating: {rating}/10</Text>
 
+      {existingMovie ? (
+        <View style={styles.savedBadge}>
+          <Text style={styles.savedBadgeText}>
+            Currently saved as:{' '}
+            {existingMovie.status === 'watched' ? 'Watched' : 'Plan to Watch'}
+          </Text>
+        </View>
+      ) : null}
+
       <Text style={styles.sectionTitle}>Description</Text>
       <Text style={styles.description}>{description}</Text>
 
-      <Pressable style={styles.button} onPress={handleAddToWatchlist}>
-        <Text style={styles.buttonText}>Add to Plan to Watch</Text>
+      <Pressable
+        style={[
+          styles.button,
+          existingMovie?.status === 'watchlist' && styles.disabledButton,
+        ]}
+        onPress={handleAddToPlanToWatch}
+        disabled={existingMovie?.status === 'watchlist'}
+      >
+        <Text style={styles.buttonText}>
+          {existingMovie?.status === 'watchlist'
+            ? 'Already in Plan to Watch'
+            : 'Add to Plan to Watch'}
+        </Text>
+      </Pressable>
+
+      <Pressable
+        style={[
+          styles.watchedButton,
+          existingMovie?.status === 'watched' && styles.disabledButton,
+        ]}
+        onPress={handleAddToWatched}
+        disabled={existingMovie?.status === 'watched'}
+      >
+        <Text style={styles.buttonText}>
+          {existingMovie?.status === 'watched'
+            ? 'Already Watched'
+            : 'Add to Watched'}
+        </Text>
       </Pressable>
     </ScrollView>
   );
@@ -111,7 +158,20 @@ const styles = StyleSheet.create({
   rating: {
     color: '#fbbf24',
     fontSize: 16,
+    marginBottom: 16,
+  },
+  savedBadge: {
+    backgroundColor: '#1f2937',
+    borderWidth: 1,
+    borderColor: '#374151',
+    borderRadius: 12,
+    padding: 12,
     marginBottom: 24,
+  },
+  savedBadgeText: {
+    color: '#d1d5db',
+    fontSize: 14,
+    fontWeight: '600',
   },
   sectionTitle: {
     color: '#ffffff',
@@ -130,6 +190,16 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: 'center',
+    marginBottom: 12,
+  },
+  watchedButton: {
+    backgroundColor: '#166534',
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  disabledButton: {
+    backgroundColor: '#4b5563',
   },
   buttonText: {
     color: '#ffffff',

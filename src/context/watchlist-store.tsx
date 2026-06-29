@@ -36,6 +36,7 @@ type WatchlistStoreType = {
   watchlist: Movie[];
   isLoaded: boolean;
   addMovie: (movie: NewMovie) => void;
+  addWatchedMovie: (movie: NewMovie) => void;
   removeMovie: (id: string) => void;
   markAsWatched: (id: string) => void;
   moveToWatchlist: (id: string) => void;
@@ -114,6 +115,38 @@ export function WatchlistStoreProvider({
     });
   }
 
+  function addWatchedMovie(movie: NewMovie) {
+    setWatchlist((current) => {
+      const exists = current.some((item) => item.id === movie.id);
+
+      if (exists) {
+        return current.map((item) =>
+          item.id === movie.id
+            ? {
+                ...item,
+                ...movie,
+                status: 'watched',
+                posterPath: movie.posterPath ?? item.posterPath ?? null,
+                highlights: item.highlights ?? [],
+                userRating: item.userRating ?? null,
+              }
+            : item
+        );
+      }
+
+      return [
+        ...current,
+        {
+          ...movie,
+          status: 'watched',
+          userRating: null,
+          posterPath: movie.posterPath ?? null,
+          highlights: [],
+        },
+      ];
+    });
+  }
+
   function removeMovie(id: string) {
     setWatchlist((current) => current.filter((item) => item.id !== id));
   }
@@ -182,6 +215,7 @@ export function WatchlistStoreProvider({
         watchlist,
         isLoaded,
         addMovie,
+        addWatchedMovie,
         removeMovie,
         markAsWatched,
         moveToWatchlist,
