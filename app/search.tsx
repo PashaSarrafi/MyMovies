@@ -18,7 +18,47 @@ type TmdbMovie = {
   release_date: string;
   vote_average: number;
   poster_path: string | null;
+  genre_ids?: number[];
 };
+
+const GENRE_MAP: Record<number, string> = {
+  28: 'Action',
+  12: 'Adventure',
+  16: 'Animation',
+  35: 'Comedy',
+  80: 'Crime',
+  99: 'Documentary',
+  18: 'Drama',
+  10751: 'Family',
+  14: 'Fantasy',
+  36: 'History',
+  27: 'Horror',
+  10402: 'Music',
+  9648: 'Mystery',
+  10749: 'Romance',
+  878: 'Sci-Fi',
+  10770: 'TV Movie',
+  53: 'Thriller',
+  10752: 'War',
+  37: 'Western',
+};
+
+function getGenreNames(genreIds?: number[]) {
+  if (!genreIds || genreIds.length === 0) {
+    return 'Unknown Genre';
+  }
+
+  const genreNames = genreIds
+    .map((id) => GENRE_MAP[id])
+    .filter(Boolean)
+    .slice(0, 3);
+
+  if (genreNames.length === 0) {
+    return 'Unknown Genre';
+  }
+
+  return genreNames.join(', ');
+}
 
 export default function SearchScreen() {
   const [query, setQuery] = useState('');
@@ -113,6 +153,8 @@ export default function SearchScreen() {
               ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
               : null;
 
+            const genre = getGenreNames(item.genre_ids);
+
             return (
               <Link
                 href={{
@@ -121,7 +163,7 @@ export default function SearchScreen() {
                     id: item.id.toString(),
                     title: item.title,
                     year,
-                    genre: 'Movie',
+                    genre,
                     rating,
                     description: item.overview || 'No description available.',
                     posterPath: item.poster_path ?? '',
@@ -141,7 +183,7 @@ export default function SearchScreen() {
                   <View style={styles.cardText}>
                     <Text style={styles.movieTitle}>{item.title}</Text>
                     <Text style={styles.movieInfo}>
-                      {year} • {rating}/10
+                      {year} • {genre} • {rating}/10
                     </Text>
                     <Text numberOfLines={3} style={styles.overview}>
                       {item.overview || 'No description available.'}
