@@ -30,6 +30,19 @@ const HIGHLIGHT_OPTIONS = [
   'Comfort Movie',
 ];
 
+const RATING_DESCRIPTIONS: Record<number, string> = {
+  1: 'Insulting — genuinely painful to watch.',
+  2: 'Awful — almost nothing worked.',
+  3: 'Bad — mostly disappointing.',
+  4: 'Weak — had a few moments, but not enough.',
+  5: 'Average — not terrible, not memorable.',
+  6: 'Solid — decent, but not special.',
+  7: 'Good — enjoyable and worth watching.',
+  8: 'Great — strongly liked it.',
+  9: 'Amazing — one of the best.',
+  10: 'Perfect — basically flawless to me.',
+};
+
 type MovieItem = {
   id: string;
   title: string;
@@ -173,6 +186,12 @@ export default function WatchlistScreen() {
                 {item.userRating == null ? 'Not rated yet' : `${item.userRating}/10`}
               </Text>
 
+              {item.userRating != null && (
+                <Text style={styles.ratingDescriptionText}>
+                  {RATING_DESCRIPTIONS[item.userRating]}
+                </Text>
+              )}
+
               {renderHighlightSummary(selectedHighlights)}
 
               <Text style={styles.expandText}>
@@ -200,6 +219,12 @@ export default function WatchlistScreen() {
                 </Pressable>
               ))}
             </View>
+
+            <Text style={styles.ratingGuideText}>
+              {item.userRating == null
+                ? 'Pick a rating to see what it means.'
+                : RATING_DESCRIPTIONS[item.userRating]}
+            </Text>
 
             <Pressable
               style={styles.clearButton}
@@ -473,7 +498,19 @@ const styles = StyleSheet.create({
     color: '#fbbf24',
     fontSize: 15,
     fontWeight: '600',
+    marginBottom: 4,
+  },
+  ratingDescriptionText: {
+    color: '#d1d5db',
+    fontSize: 13,
+    lineHeight: 18,
     marginBottom: 8,
+  },
+  ratingGuideText: {
+    color: '#d1d5db',
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 12,
   },
   selectedHighlightRow: {
     flexDirection: 'row',
