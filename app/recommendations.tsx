@@ -111,6 +111,10 @@ function getGenreNames(genreIds?: number[]) {
   return genreNames.join(', ');
 }
 
+function shuffleMovies<T>(movies: T[]) {
+  return [...movies].sort(() => Math.random() - 0.5);
+}
+
 function renderRankedList(items: CountItem[], emptyMessage: string) {
   if (items.length === 0) {
     return <Text style={styles.emptyText}>{emptyMessage}</Text>;
@@ -175,7 +179,6 @@ export default function RecommendationsScreen() {
       setHasSearchedRecommendations(true);
       setLoadingRecommendations(true);
       setRecommendationError('');
-      setRecommendations([]);
 
       const apiKey = process.env.EXPO_PUBLIC_TMDB_API_KEY?.trim();
 
@@ -191,32 +194,67 @@ export default function RecommendationsScreen() {
         return;
       }
 
-      const page = shouldShuffle ? Math.floor(Math.random() * 5) + 1 : 1;
-
-      const response = await fetch(
-        `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=popularity.desc&vote_count.gte=300&vote_average.gte=6.5&include_adult=false&with_genres=${topGenreIds.join(
-          ','
-        )}&page=${page}`
+      const currentRecommendationIds = recommendations.map((movie) =>
+        movie.id.toString()
       );
 
-      const data = await response.json();
+      const pagesToFetch = shouldShuffle
+        ? [
+            Math.floor(Math.random() * 20) + 1,
+            Math.floor(Math.random() * 20) + 1,
+            Math.floor(Math.random() * 20) + 1,
+          ]
+        : [1];
 
-      if (!response.ok) {
-        setRecommendationError(data.status_message || 'TMDb request failed.');
-        return;
-      }
+      const results = await Promise.all(
+        pagesToFetch.map(async (page) => {
+          const response = await fetch(
+            `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=popularity.desc&vote_count.gte=150&vote_average.gte=6.0&include_adult=false&with_genres=${topGenreIds.join(
+              ','
+            )}&page=${page}`
+          );
 
-      let filteredResults = (data.results ?? []).filter(
-        (movie: TmdbRecommendation) => {
-          return !savedMovieIds.includes(movie.id.toString());
-        }
+          const data = await response.json();
+
+          if (!response.ok) {
+            throw new Error(data.status_message || 'TMDb request failed.');
+          }
+
+          return data.results ?? [];
+        })
       );
 
-      if (shouldShuffle) {
-        filteredResults = filteredResults.sort(() => Math.random() - 0.5);
+      const allResults: TmdbRecommendation[] = results.flat();
+
+      const uniqueResults = allResults.filter((movie, index, array) => {
+        const movieId = movie.id.toString();
+
+        const isDuplicate =
+          array.findIndex((otherMovie) => otherMovie.id === movie.id) !== index;
+
+        const isSaved = savedMovieIds.includes(movieId);
+        const isCurrentlyShowing =
+          shouldShuffle && currentRecommendationIds.includes(movieId);
+
+        return !isDuplicate && !isSaved && !isCurrentlyShowing;
+      });
+
+      let finalResults = shuffleMovies(uniqueResults).slice(0, 10);
+
+      if (finalResults.length < 5) {
+        const backupResults = allResults.filter((movie, index, array) => {
+          const movieId = movie.id.toString();
+
+          const isDuplicate =
+            array.findIndex((otherMovie) => otherMovie.id === movie.id) !== index;
+
+          return !isDuplicate && !savedMovieIds.includes(movieId);
+        });
+
+        finalResults = shuffleMovies(backupResults).slice(0, 10);
       }
 
-      setRecommendations(filteredResults.slice(0, 10));
+      setRecommendations(finalResults);
     } catch (error) {
       console.log('Recommendation search failed:', error);
       setRecommendationError('Could not connect to TMDb.');

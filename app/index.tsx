@@ -6,12 +6,12 @@ import {
   FlatList,
   Image,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useWatchlistStore } from '../src/context/watchlist-store';
 
 const APP_VERSION = '1.2.2';
@@ -116,6 +116,10 @@ function countItems(items: string[]) {
     .sort((a, b) => b.count - a.count);
 }
 
+function shuffleMovies<T>(movies: T[]) {
+  return [...movies].sort(() => Math.random() - 0.5);
+}
+
 export default function Index() {
   const { watchlist, isLoaded } = useWatchlistStore();
 
@@ -148,7 +152,6 @@ export default function Index() {
   async function loadRecommendedMovies(shouldShuffle = false) {
     try {
       setRecommendationError('');
-      setRecommendedMovies([]);
 
       if (!isLoaded) return;
 
@@ -168,29 +171,66 @@ export default function Index() {
         return;
       }
 
-      const page = shouldShuffle ? Math.floor(Math.random() * 5) + 1 : 1;
       const savedMovieIds = watchlist.map((movie) => movie.id);
-
-      const response = await fetch(
-        `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=popularity.desc&vote_count.gte=300&vote_average.gte=6.5&include_adult=false&with_genres=${genreKey}&page=${page}`
+      const currentRecommendationIds = recommendedMovies.map((movie) =>
+        movie.id.toString()
       );
 
-      const data = await response.json();
+      const pagesToFetch = shouldShuffle
+        ? [
+            Math.floor(Math.random() * 20) + 1,
+            Math.floor(Math.random() * 20) + 1,
+            Math.floor(Math.random() * 20) + 1,
+          ]
+        : [1];
 
-      if (!response.ok) {
-        setRecommendationError(data.status_message || 'TMDb request failed.');
-        return;
-      }
+      const results = await Promise.all(
+        pagesToFetch.map(async (page) => {
+          const response = await fetch(
+            `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=popularity.desc&vote_count.gte=150&vote_average.gte=6.0&include_adult=false&with_genres=${genreKey}&page=${page}`
+          );
 
-      let filteredResults = (data.results ?? []).filter((movie: TmdbMovie) => {
-        return !savedMovieIds.includes(movie.id.toString());
+          const data = await response.json();
+
+          if (!response.ok) {
+            throw new Error(data.status_message || 'TMDb request failed.');
+          }
+
+          return data.results ?? [];
+        })
+      );
+
+      const allResults: TmdbMovie[] = results.flat();
+
+      const uniqueResults = allResults.filter((movie, index, array) => {
+        const movieId = movie.id.toString();
+
+        const isDuplicate =
+          array.findIndex((otherMovie) => otherMovie.id === movie.id) !== index;
+
+        const isSaved = savedMovieIds.includes(movieId);
+        const isCurrentlyShowing =
+          shouldShuffle && currentRecommendationIds.includes(movieId);
+
+        return !isDuplicate && !isSaved && !isCurrentlyShowing;
       });
 
-      if (shouldShuffle) {
-        filteredResults = filteredResults.sort(() => Math.random() - 0.5);
+      let finalResults = shuffleMovies(uniqueResults).slice(0, 10);
+
+      if (finalResults.length < 5) {
+        const backupResults = allResults.filter((movie, index, array) => {
+          const movieId = movie.id.toString();
+
+          const isDuplicate =
+            array.findIndex((otherMovie) => otherMovie.id === movie.id) !== index;
+
+          return !isDuplicate && !savedMovieIds.includes(movieId);
+        });
+
+        finalResults = shuffleMovies(backupResults).slice(0, 10);
       }
 
-      setRecommendedMovies(filteredResults.slice(0, 10));
+      setRecommendedMovies(finalResults);
     } catch (error) {
       console.log('Failed to load recommended movies:', error);
       setRecommendationError('Could not load recommendations.');
