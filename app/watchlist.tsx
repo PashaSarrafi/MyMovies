@@ -56,6 +56,8 @@ type MovieItem = {
   highlights: string[];
 };
 
+type SortOption = 'default' | 'ratingHigh' | 'ratingLow' | 'alphabetical';
+
 export default function WatchlistScreen() {
   const {
     watchlist,
@@ -77,6 +79,7 @@ export default function WatchlistScreen() {
 
   const [expandedMovieId, setExpandedMovieId] = useState<string | null>(null);
   const [reviewFocusId, setReviewFocusId] = useState<string | null>(null);
+  const [sortOption, setSortOption] = useState<SortOption>('default');
 
   useEffect(() => {
     if (typeof expandMovieIdParam === 'string' && expandMovieIdParam.length > 0) {
@@ -96,6 +99,44 @@ export default function WatchlistScreen() {
   const watchedMoviesWithoutFocus = reviewFocusMovie
     ? watchedMovies.filter((movie) => movie.id !== reviewFocusMovie.id)
     : watchedMovies;
+
+  const sortedWatchedMovies = sortWatchedMovies(watchedMoviesWithoutFocus);
+
+  function sortWatchedMovies(movies: MovieItem[]) {
+    const moviesCopy = [...movies];
+
+    if (sortOption === 'ratingHigh') {
+      return moviesCopy.sort((a, b) => {
+        const ratingA = a.userRating ?? -1;
+        const ratingB = b.userRating ?? -1;
+
+        if (ratingB !== ratingA) {
+          return ratingB - ratingA;
+        }
+
+        return a.title.localeCompare(b.title);
+      });
+    }
+
+    if (sortOption === 'ratingLow') {
+      return moviesCopy.sort((a, b) => {
+        const ratingA = a.userRating ?? 999;
+        const ratingB = b.userRating ?? 999;
+
+        if (ratingA !== ratingB) {
+          return ratingA - ratingB;
+        }
+
+        return a.title.localeCompare(b.title);
+      });
+    }
+
+    if (sortOption === 'alphabetical') {
+      return moviesCopy.sort((a, b) => a.title.localeCompare(b.title));
+    }
+
+    return moviesCopy;
+  }
 
   function handleRemove(id: string, title: string) {
     Alert.alert('Remove Movie', `Remove ${title} from your list?`, [
@@ -162,6 +203,26 @@ export default function WatchlistScreen() {
           </View>
         )}
       </View>
+    );
+  }
+
+  function renderSortButton(label: string, value: SortOption) {
+    const isSelected = sortOption === value;
+
+    return (
+      <Pressable
+        style={[styles.sortButton, isSelected && styles.selectedSortButton]}
+        onPress={() => setSortOption(value)}
+      >
+        <Text
+          style={[
+            styles.sortButtonText,
+            isSelected && styles.selectedSortButtonText,
+          ]}
+        >
+          {label}
+        </Text>
+      </Pressable>
     );
   }
 
@@ -377,13 +438,23 @@ export default function WatchlistScreen() {
         ))
       )}
 
-      <Text style={styles.sectionTitle}>Watched</Text>
-      {watchedMoviesWithoutFocus.length === 0 ? (
+      <View style={styles.watchedHeader}>
+        <Text style={styles.sectionTitle}>Watched</Text>
+      </View>
+
+      <View style={styles.sortContainer}>
+        {renderSortButton('Default', 'default')}
+        {renderSortButton('Rating High', 'ratingHigh')}
+        {renderSortButton('Rating Low', 'ratingLow')}
+        {renderSortButton('A-Z', 'alphabetical')}
+      </View>
+
+      {sortedWatchedMovies.length === 0 ? (
         <Text style={styles.emptyText}>
           {reviewFocusMovie ? 'No other watched movies yet.' : 'No watched movies yet.'}
         </Text>
       ) : (
-        watchedMoviesWithoutFocus.map((item) => renderWatchedMovieCard(item))
+        sortedWatchedMovies.map((item) => renderWatchedMovieCard(item))
       )}
     </ScrollView>
   );
@@ -448,6 +519,36 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 12,
     marginTop: 8,
+  },
+  watchedHeader: {
+    marginTop: 8,
+  },
+  sortContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 12,
+  },
+  sortButton: {
+    backgroundColor: '#374151',
+    borderWidth: 1,
+    borderColor: '#4b5563',
+    borderRadius: 999,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  selectedSortButton: {
+    backgroundColor: '#2563eb',
+    borderColor: '#60a5fa',
+  },
+  sortButtonText: {
+    color: '#d1d5db',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  selectedSortButtonText: {
+    color: '#ffffff',
   },
   card: {
     backgroundColor: '#1f2937',
