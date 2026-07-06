@@ -144,7 +144,60 @@ export default function Index() {
     .slice(0, 2);
 
   const genreKey = topGenreIds.join(',');
-  const savedMovieIds = watchlist.map((movie) => movie.id);
+
+  async function loadRecommendedMovies(shouldShuffle = false) {
+    try {
+      setRecommendationError('');
+      setRecommendedMovies([]);
+
+      if (!isLoaded) return;
+
+      if (!genreKey) {
+        setRecommendationError(
+          'Rate watched movies with real genres to build recommendations.'
+        );
+        return;
+      }
+
+      setLoadingRecommendations(true);
+
+      const apiKey = process.env.EXPO_PUBLIC_TMDB_API_KEY?.trim();
+
+      if (!apiKey) {
+        setRecommendationError('TMDb API key not found. Check your .env file.');
+        return;
+      }
+
+      const page = shouldShuffle ? Math.floor(Math.random() * 5) + 1 : 1;
+      const savedMovieIds = watchlist.map((movie) => movie.id);
+
+      const response = await fetch(
+        `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=popularity.desc&vote_count.gte=300&vote_average.gte=6.5&include_adult=false&with_genres=${genreKey}&page=${page}`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setRecommendationError(data.status_message || 'TMDb request failed.');
+        return;
+      }
+
+      let filteredResults = (data.results ?? []).filter((movie: TmdbMovie) => {
+        return !savedMovieIds.includes(movie.id.toString());
+      });
+
+      if (shouldShuffle) {
+        filteredResults = filteredResults.sort(() => Math.random() - 0.5);
+      }
+
+      setRecommendedMovies(filteredResults.slice(0, 10));
+    } catch (error) {
+      console.log('Failed to load recommended movies:', error);
+      setRecommendationError('Could not load recommendations.');
+    } finally {
+      setLoadingRecommendations(false);
+    }
+  }
 
   useEffect(() => {
     async function loadNewMovies() {
@@ -183,56 +236,7 @@ export default function Index() {
   }, []);
 
   useEffect(() => {
-    async function loadRecommendedMovies() {
-      try {
-        setRecommendationError('');
-        setRecommendedMovies([]);
-
-        if (!isLoaded) return;
-
-        if (!genreKey) {
-          setRecommendationError(
-            'Rate watched movies with real genres to build recommendations.'
-          );
-          return;
-        }
-
-        setLoadingRecommendations(true);
-
-        const apiKey = process.env.EXPO_PUBLIC_TMDB_API_KEY?.trim();
-
-        if (!apiKey) {
-          setRecommendationError('TMDb API key not found. Check your .env file.');
-          return;
-        }
-
-        const response = await fetch(
-          `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=popularity.desc&vote_count.gte=300&vote_average.gte=6.5&include_adult=false&with_genres=${genreKey}`
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          setRecommendationError(data.status_message || 'TMDb request failed.');
-          return;
-        }
-
-        const filteredResults = (data.results ?? [])
-          .filter((movie: TmdbMovie) => {
-            return !savedMovieIds.includes(movie.id.toString());
-          })
-          .slice(0, 10);
-
-        setRecommendedMovies(filteredResults);
-      } catch (error) {
-        console.log('Failed to load recommended movies:', error);
-        setRecommendationError('Could not load recommendations.');
-      } finally {
-        setLoadingRecommendations(false);
-      }
-    }
-
-    loadRecommendedMovies();
+    loadRecommendedMovies(false);
   }, [isLoaded, genreKey, watchlist.length]);
 
   function renderMovieCard(item: TmdbMovie) {
@@ -315,6 +319,21 @@ export default function Index() {
             <Text style={styles.sectionSubtitle}>
               Based on your watched movies and favorite genres.
             </Text>
+
+            {recommendedMovies.length > 0 && (
+              <Pressable
+                style={styles.shuffleButton}
+                onPress={() => loadRecommendedMovies(true)}
+                disabled={loadingRecommendations}
+              >
+                <Ionicons name="shuffle" size={18} color="#ffffff" />
+                <Text style={styles.shuffleButtonText}>
+                  {loadingRecommendations
+                    ? 'Shuffling...'
+                    : 'Shuffle Recommendations'}
+                </Text>
+              </Pressable>
+            )}
 
             {!isLoaded || loadingRecommendations ? (
               <ActivityIndicator size="large" style={styles.loader} />
@@ -444,7 +463,23 @@ const styles = StyleSheet.create({
   sectionSubtitle: {
     color: '#9ca3af',
     fontSize: 15,
-    marginBottom: 18,
+    marginBottom: 14,
+  },
+  shuffleButton: {
+    backgroundColor: '#2563eb',
+    borderRadius: 999,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  shuffleButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+    marginLeft: 8,
   },
   loader: {
     marginTop: 20,

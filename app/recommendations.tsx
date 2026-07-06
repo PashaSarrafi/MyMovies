@@ -1,13 +1,13 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import {
-    ActivityIndicator,
-    Image,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { useWatchlistStore } from '../src/context/watchlist-store';
 
@@ -137,6 +137,8 @@ export default function RecommendationsScreen() {
   );
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
   const [recommendationError, setRecommendationError] = useState('');
+  const [hasSearchedRecommendations, setHasSearchedRecommendations] =
+    useState(false);
 
   const watchedMovies = watchlist.filter((movie) => movie.status === 'watched');
 
@@ -168,8 +170,9 @@ export default function RecommendationsScreen() {
 
   const savedMovieIds = watchlist.map((movie) => movie.id);
 
-  async function findRecommendations() {
+  async function findRecommendations(shouldShuffle = false) {
     try {
+      setHasSearchedRecommendations(true);
       setLoadingRecommendations(true);
       setRecommendationError('');
       setRecommendations([]);
@@ -188,10 +191,12 @@ export default function RecommendationsScreen() {
         return;
       }
 
+      const page = shouldShuffle ? Math.floor(Math.random() * 5) + 1 : 1;
+
       const response = await fetch(
         `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=popularity.desc&vote_count.gte=300&vote_average.gte=6.5&include_adult=false&with_genres=${topGenreIds.join(
           ','
-        )}`
+        )}&page=${page}`
       );
 
       const data = await response.json();
@@ -201,13 +206,17 @@ export default function RecommendationsScreen() {
         return;
       }
 
-      const filteredResults = (data.results ?? [])
-        .filter((movie: TmdbRecommendation) => {
+      let filteredResults = (data.results ?? []).filter(
+        (movie: TmdbRecommendation) => {
           return !savedMovieIds.includes(movie.id.toString());
-        })
-        .slice(0, 10);
+        }
+      );
 
-      setRecommendations(filteredResults);
+      if (shouldShuffle) {
+        filteredResults = filteredResults.sort(() => Math.random() - 0.5);
+      }
+
+      setRecommendations(filteredResults.slice(0, 10));
     } catch (error) {
       console.log('Recommendation search failed:', error);
       setRecommendationError('Could not connect to TMDb.');
@@ -306,15 +315,17 @@ export default function RecommendationsScreen() {
           explain your taste, and later we can make them affect ranking more.
         </Text>
 
-        <Pressable
-          style={styles.recommendButton}
-          onPress={findRecommendations}
-          disabled={loadingRecommendations}
-        >
-          <Text style={styles.recommendButtonText}>
-            {loadingRecommendations ? 'Finding Movies...' : 'Find Recommendations'}
-          </Text>
-        </Pressable>
+        {!hasSearchedRecommendations && (
+          <Pressable
+            style={styles.recommendButton}
+            onPress={() => findRecommendations(false)}
+            disabled={loadingRecommendations}
+          >
+            <Text style={styles.recommendButtonText}>
+              {loadingRecommendations ? 'Finding Movies...' : 'Find Recommendations'}
+            </Text>
+          </Pressable>
+        )}
 
         {loadingRecommendations && (
           <ActivityIndicator size="large" style={styles.loader} />
@@ -379,6 +390,18 @@ export default function RecommendationsScreen() {
             </Link>
           );
         })}
+
+        {hasSearchedRecommendations && recommendations.length > 0 && (
+          <Pressable
+            style={styles.shuffleButton}
+            onPress={() => findRecommendations(true)}
+            disabled={loadingRecommendations}
+          >
+            <Text style={styles.shuffleButtonText}>
+              {loadingRecommendations ? 'Shuffling...' : 'Shuffle Recommendations'}
+            </Text>
+          </Pressable>
+        )}
       </View>
     </ScrollView>
   );
@@ -498,6 +521,18 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   recommendButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  shuffleButton: {
+    backgroundColor: '#2563eb',
+    paddingVertical: 13,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  shuffleButtonText: {
     color: '#ffffff',
     fontSize: 15,
     fontWeight: '700',
