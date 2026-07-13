@@ -52,16 +52,34 @@ const WatchlistStore = createContext<WatchlistStoreType | null>(null);
 
 export function WatchlistStoreProvider({
   children,
+  userId,
 }: {
   children: ReactNode;
+  userId: string;
 }) {
   const [watchlist, setWatchlist] = useState<Movie[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [loadedStorageKey, setLoadedStorageKey] = useState<string | null>(null);
+  const storageKey = `${STORAGE_KEY}:${userId}`;
 
   useEffect(() => {
     async function loadWatchlist() {
+      setIsLoaded(false);
+      setLoadedStorageKey(null);
+      setWatchlist([]);
+
       try {
-        const savedMovies = await AsyncStorage.getItem(STORAGE_KEY);
+        let savedMovies = await AsyncStorage.getItem(storageKey);
+
+        // Migrate the original single-user library into the first account.
+        if (!savedMovies) {
+          savedMovies = await AsyncStorage.getItem(STORAGE_KEY);
+
+          if (savedMovies) {
+            await AsyncStorage.setItem(storageKey, savedMovies);
+            await AsyncStorage.removeItem(STORAGE_KEY);
+          }
+        }
 
         if (savedMovies) {
           const parsedMovies = JSON.parse(savedMovies);
@@ -76,26 +94,27 @@ export function WatchlistStoreProvider({
       } catch (error) {
         console.log('Failed to load watchlist:', error);
       } finally {
+        setLoadedStorageKey(storageKey);
         setIsLoaded(true);
       }
     }
 
     loadWatchlist();
-  }, []);
+  }, [storageKey]);
 
   useEffect(() => {
     async function saveWatchlist() {
-      if (!isLoaded) return;
+      if (!isLoaded || loadedStorageKey !== storageKey) return;
 
       try {
-        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(watchlist));
+        await AsyncStorage.setItem(storageKey, JSON.stringify(watchlist));
       } catch (error) {
         console.log('Failed to save watchlist:', error);
       }
     }
 
     saveWatchlist();
-  }, [watchlist, isLoaded]);
+  }, [watchlist, isLoaded, loadedStorageKey, storageKey]);
 
   function addMovie(movie: NewMovie) {
     setWatchlist((current) => {

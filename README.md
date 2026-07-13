@@ -1,50 +1,65 @@
-# Welcome to your Expo app 👋
+# MyMovies
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+MyMovies is an Expo and React Native movie discovery app. Users can search
+TMDb, keep plan-to-watch and watched lists, rate movies, select highlights,
+and build a taste profile.
 
-## Get started
+## Recommendation signals
 
-1. Install dependencies
+Recommendations blend several independent TMDb candidate sources and rank
+them using:
+
+- specific watched movies and TMDb's movie-to-movie recommendations;
+- positive and negative signals from the user's 1–10 ratings;
+- top genres and genre signals inferred from selected highlights;
+- community rating, popularity, and age-appropriate certification filters;
+- saved, currently displayed, and previously seen recommendation exclusions.
+
+Genre discovery uses OR matching and always includes broad quality-controlled
+fallback pages so a niche taste combination does not produce an empty result.
+
+## Account and offline behavior
+
+Supabase provides email/password authentication and synchronizes optional
+profile preferences. Authentication sessions, profile preferences, movie
+lists, ratings, and highlights are cached with AsyncStorage.
+
+- Creating an account and signing in for the first time require a connection.
+- Returning users can open their cached session and use their movie library
+  while Supabase or the network is unavailable.
+- Profile changes are saved locally first and retried against Supabase.
+- Ages under 18 add a PG-13 ceiling to TMDb recommendation discovery.
+- TMDb search, posters, new releases, and fresh recommendations still require
+  an internet connection.
+- Local movie data is separated by Supabase user ID on shared devices.
+
+## Setup
+
+1. Install packages:
 
    ```bash
    npm install
    ```
 
-2. Start the app
+2. Create a Supabase project.
+
+3. Run [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL editor.
+
+4. Copy `.env.example` to `.env` and add the TMDb API key, Supabase project
+   URL, and Supabase publishable key from the project's Connect panel.
+
+5. Start Expo:
 
    ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+For email/password accounts, configure email confirmation and redirect URLs in
+the Supabase Authentication settings to match the desired release behavior.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Quality checks
 
 ```bash
-npm run reset-project
+npx tsc --noEmit
+npm run lint
 ```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.

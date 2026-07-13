@@ -2,210 +2,211 @@ import { Link } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Image,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import {
+  getGenreNames,
+  getMovieRating,
+  getMovieYear,
+  getPosterUrl,
+  searchMoviesOrGenre,
+  type TmdbMovie,
+} from '../src/lib/tmdb';
 
-type TmdbMovie = {
-  id: number;
-  title: string;
-  overview: string;
-  release_date: string;
-  vote_average: number;
-  poster_path: string | null;
-  genre_ids?: number[];
-};
-
-const GENRE_MAP: Record<number, string> = {
-  28: 'Action',
-  12: 'Adventure',
-  16: 'Animation',
-  35: 'Comedy',
-  80: 'Crime',
-  99: 'Documentary',
-  18: 'Drama',
-  10751: 'Family',
-  14: 'Fantasy',
-  36: 'History',
-  27: 'Horror',
-  10402: 'Music',
-  9648: 'Mystery',
-  10749: 'Romance',
-  878: 'Sci-Fi',
-  10770: 'TV Movie',
-  53: 'Thriller',
-  10752: 'War',
-  37: 'Western',
-};
-
-function getGenreNames(genreIds?: number[]) {
-  if (!genreIds || genreIds.length === 0) {
-    return 'Unknown Genre';
-  }
-
-  const genreNames = genreIds
-    .map((id) => GENRE_MAP[id])
-    .filter(Boolean)
-    .slice(0, 3);
-
-  if (genreNames.length === 0) {
-    return 'Unknown Genre';
-  }
-
-  return genreNames.join(', ');
-}
+const GENRE_CHIPS = [
+  'Horror',
+  'Sci-Fi',
+  'Comedy',
+  'Action',
+  'Romance',
+  'Thriller',
+  'Animation',
+  'Drama',
+  'Fantasy',
+  'Crime',
+];
 
 export default function SearchScreen() {
   const [query, setQuery] = useState('');
   const [movies, setMovies] = useState<TmdbMovie[]>([]);
   const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [error, setError] = useState('');
+  const [hasSearched, setHasSearched] = useState(false);
+  const [resultTitle, setResultTitle] = useState('');
 
-  async function searchMovies() {
-    const trimmedQuery = query.trim();
+  async function handleSearch(searchText = query) {
+    const trimmedQuery = searchText.trim();
 
     if (!trimmedQuery) {
+      setError('Search for a movie title or a genre like Horror or Sci-Fi.');
       setMovies([]);
-      setSearched(false);
-      setErrorMessage('');
+      setResultTitle('');
+      setHasSearched(false);
       return;
     }
 
     try {
       setLoading(true);
-      setSearched(true);
-      setErrorMessage('');
+      setError('');
+      setHasSearched(true);
+      setMovies([]);
+      setResultTitle('');
 
       const apiKey = process.env.EXPO_PUBLIC_TMDB_API_KEY?.trim();
 
       if (!apiKey) {
-        setErrorMessage('TMDb API key not found. Check your .env file.');
-        setMovies([]);
+        setError('TMDb API key not found. Check your .env file.');
         return;
       }
 
-      const response = await fetch(
-        `https://api.themoviedb.org/3/search/movie?api_key=${apiKey}&query=${encodeURIComponent(
-          trimmedQuery
-        )}`
-      );
+      const result = await searchMoviesOrGenre({
+        apiKey,
+        query: trimmedQuery,
+        limit: 20,
+      });
 
-      const data = await response.json();
+      setMovies(result.movies);
 
-      if (!response.ok) {
-        setErrorMessage(data.status_message || 'TMDb request failed.');
-        setMovies([]);
-        return;
+      if (result.searchType === 'genre') {
+        setResultTitle(`${result.label} Recommendations`);
+      } else {
+        setResultTitle(`Results for "${result.label}"`);
       }
 
-      setMovies(data.results ?? []);
-    } catch (error) {
-      console.log('Search failed:', error);
-      setErrorMessage('Could not connect to TMDb.');
-      setMovies([]);
+      if (result.movies.length === 0) {
+        setError('No movies found. Try another title or genre.');
+      }
+    } catch (searchError) {
+      console.log('Search failed:', searchError);
+      setError('Search failed. Try again.');
     } finally {
       setLoading(false);
     }
   }
 
+  function handleGenrePress(genre: string) {
+    setQuery(genre);
+    handleSearch(genre);
+  }
+
+  function renderMovieCard(item: TmdbMovie) {
+    const year = getMovieYear(item);
+    const rating = getMovieRating(item);
+    const genre = getGenreNames(item.genre_ids, 3);
+    const posterUrl = getPosterUrl(item.poster_path);
+
+    return (
+      <Link
+        key={item.id}
+        href={{
+          pathname: '/movie/[id]',
+          params: {
+            id: item.id.toString(),
+            title: item.title,
+            year,
+            genre,
+            rating,
+            description: item.overview || 'No description available.',
+            posterPath: item.poster_path ?? '',
+          },
+        }}
+        asChild
+      >
+        <Pressable style={styles.movieCard}>
+          {posterUrl ? (
+            <Image source={{ uri: posterUrl }} style={styles.poster} />
+          ) : (
+            <View style={styles.posterPlaceholder}>
+              <Text style={styles.posterPlaceholderText}>No Poster</Text>
+            </View>
+          )}
+
+          <View style={styles.movieTextContainer}>
+            <Text style={styles.movieTitle}>{item.title}</Text>
+
+            <Text style={styles.movieInfo}>
+              {year} • {genre} • {rating}/10
+            </Text>
+
+            <Text numberOfLines={4} style={styles.overview}>
+              {item.overview || 'No description available.'}
+            </Text>
+          </View>
+        </Pressable>
+      </Link>
+    );
+  }
+
   return (
-    <View style={styles.container}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="none"
+      showsVerticalScrollIndicator={false}
+    >
       <Text style={styles.title}>Search Movies</Text>
 
-      <TextInput
-        style={styles.input}
-        placeholder="Search for a movie..."
-        placeholderTextColor="#9ca3af"
-        value={query}
-        onChangeText={setQuery}
-        onSubmitEditing={searchMovies}
-      />
+      <Text style={styles.subtitle}>
+        Search by movie title or type a genre like Horror, Sci-Fi, Comedy, or
+        Action.
+      </Text>
 
-      <Pressable style={styles.searchButton} onPress={searchMovies}>
-        <Text style={styles.searchButtonText}>Search</Text>
-      </Pressable>
-
-      {loading ? (
-        <ActivityIndicator size="large" style={styles.loader} />
-      ) : errorMessage ? (
-        <Text style={styles.errorText}>{errorMessage}</Text>
-      ) : (
-        <FlatList
-          data={movies}
-          keyExtractor={(item) => item.id.toString()}
-          renderItem={({ item }) => {
-            const year = item.release_date
-              ? item.release_date.slice(0, 4)
-              : 'Unknown';
-
-            const rating =
-              typeof item.vote_average === 'number'
-                ? item.vote_average.toFixed(1)
-                : 'N/A';
-
-            const posterUrl = item.poster_path
-              ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
-              : null;
-
-            const genre = getGenreNames(item.genre_ids);
-
-            return (
-              <Link
-                href={{
-                  pathname: '/movie/[id]',
-                  params: {
-                    id: item.id.toString(),
-                    title: item.title,
-                    year,
-                    genre,
-                    rating,
-                    description: item.overview || 'No description available.',
-                    posterPath: item.poster_path ?? '',
-                  },
-                }}
-                asChild
-              >
-                <Pressable style={styles.card}>
-                  {posterUrl ? (
-                    <Image source={{ uri: posterUrl }} style={styles.poster} />
-                  ) : (
-                    <View style={styles.posterPlaceholder}>
-                      <Text style={styles.posterPlaceholderText}>No Poster</Text>
-                    </View>
-                  )}
-
-                  <View style={styles.cardText}>
-                    <Text style={styles.movieTitle}>{item.title}</Text>
-                    <Text style={styles.movieInfo}>
-                      {year} • {genre} • {rating}/10
-                    </Text>
-                    <Text numberOfLines={3} style={styles.overview}>
-                      {item.overview || 'No description available.'}
-                    </Text>
-                  </View>
-                </Pressable>
-              </Link>
-            );
-          }}
-          ListEmptyComponent={
-            searched ? (
-              <Text style={styles.emptyText}>No movies found.</Text>
-            ) : (
-              <Text style={styles.emptyText}>Search for a movie to begin.</Text>
-            )
-          }
-          contentContainerStyle={
-            movies.length === 0 ? styles.emptyContainer : undefined
-          }
+      <View style={styles.searchBox}>
+        <TextInput
+          style={styles.input}
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search title or genre..."
+          placeholderTextColor="#6b7280"
+          returnKeyType="search"
+          autoCapitalize="none"
+          autoCorrect={false}
+          blurOnSubmit={false}
+          onSubmitEditing={() => handleSearch()}
         />
+
+        <Pressable style={styles.searchButton} onPress={() => handleSearch()}>
+          <Text style={styles.searchButtonText}>Search</Text>
+        </Pressable>
+      </View>
+
+      <Text style={styles.chipTitle}>Quick Genre Search</Text>
+
+      <View style={styles.chipRow}>
+        {GENRE_CHIPS.map((genre) => (
+          <Pressable
+            key={genre}
+            style={styles.genreChip}
+            onPress={() => handleGenrePress(genre)}
+          >
+            <Text style={styles.genreChipText}>{genre}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {loading && <ActivityIndicator size="large" style={styles.loader} />}
+
+      {resultTitle ? <Text style={styles.resultTitle}>{resultTitle}</Text> : null}
+
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+      {!loading && !error && hasSearched && movies.length === 0 && (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyText}>
+            No movies found. Try searching a different genre or title.
+          </Text>
+        </View>
       )}
-    </View>
+
+      {movies.map((movie) => renderMovieCard(movie))}
+    </ScrollView>
   );
 }
 
@@ -213,100 +214,154 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#121212',
+  },
+  content: {
     padding: 20,
+    paddingBottom: 40,
   },
   title: {
     color: '#ffffff',
-    fontSize: 28,
-    fontWeight: '700',
-    marginBottom: 16,
+    fontSize: 30,
+    fontWeight: '800',
+    marginBottom: 8,
   },
-  input: {
+  subtitle: {
+    color: '#9ca3af',
+    fontSize: 15,
+    lineHeight: 22,
+    marginBottom: 18,
+  },
+  searchBox: {
     backgroundColor: '#1f2937',
-    color: '#ffffff',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#374151',
-    marginBottom: 12,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 18,
+  },
+  input: {
+    color: '#ffffff',
+    fontSize: 16,
+    backgroundColor: '#111827',
+    borderWidth: 1,
+    borderColor: '#374151',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 10,
   },
   searchButton: {
     backgroundColor: '#2563eb',
-    paddingVertical: 14,
-    borderRadius: 12,
+    paddingVertical: 13,
+    borderRadius: 10,
     alignItems: 'center',
-    marginBottom: 16,
   },
   searchButtonText: {
     color: '#ffffff',
-    fontSize: 16,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  chipTitle: {
+    color: '#ffffff',
+    fontSize: 17,
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 18,
+  },
+  genreChip: {
+    backgroundColor: '#374151',
+    borderWidth: 1,
+    borderColor: '#4b5563',
+    borderRadius: 999,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  genreChipText: {
+    color: '#ffffff',
+    fontSize: 13,
     fontWeight: '700',
   },
   loader: {
-    marginTop: 24,
+    marginTop: 10,
+    marginBottom: 18,
   },
-  card: {
+  resultTitle: {
+    color: '#ffffff',
+    fontSize: 22,
+    fontWeight: '800',
+    marginBottom: 14,
+  },
+  errorText: {
+    color: '#f87171',
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 14,
+  },
+  emptyCard: {
     backgroundColor: '#1f2937',
-    padding: 12,
-    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#374151',
+    borderRadius: 14,
+    padding: 16,
+  },
+  emptyText: {
+    color: '#d1d5db',
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  movieCard: {
+    backgroundColor: '#1f2937',
+    borderWidth: 1,
+    borderColor: '#374151',
+    borderRadius: 14,
+    padding: 12,
     marginBottom: 12,
     flexDirection: 'row',
   },
   poster: {
-    width: 80,
-    height: 120,
-    borderRadius: 8,
+    width: 82,
+    height: 123,
+    borderRadius: 9,
     backgroundColor: '#374151',
   },
   posterPlaceholder: {
-    width: 80,
-    height: 120,
-    borderRadius: 8,
+    width: 82,
+    height: 123,
+    borderRadius: 9,
     backgroundColor: '#374151',
     alignItems: 'center',
     justifyContent: 'center',
   },
   posterPlaceholderText: {
     color: '#9ca3af',
-    fontSize: 12,
+    fontSize: 11,
     textAlign: 'center',
   },
-  cardText: {
+  movieTextContainer: {
     flex: 1,
     marginLeft: 12,
   },
   movieTitle: {
     color: '#ffffff',
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 17,
+    fontWeight: '700',
+    marginBottom: 5,
   },
   movieInfo: {
-    color: '#9ca3af',
-    fontSize: 14,
-    marginTop: 4,
+    color: '#fbbf24',
+    fontSize: 13,
+    fontWeight: '600',
     marginBottom: 8,
   },
   overview: {
     color: '#d1d5db',
     fontSize: 13,
     lineHeight: 18,
-  },
-  emptyContainer: {
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
-  emptyText: {
-    color: '#9ca3af',
-    textAlign: 'center',
-    fontSize: 16,
-  },
-  errorText: {
-    color: '#f87171',
-    textAlign: 'center',
-    fontSize: 16,
-    marginTop: 20,
   },
 });

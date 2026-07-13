@@ -1,5 +1,5 @@
 import { Link } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -10,110 +10,19 @@ import {
   View,
 } from 'react-native';
 import { useWatchlistStore } from '../src/context/watchlist-store';
-
-type CountItem = {
-  name: string;
-  count: number;
-};
-
-type TmdbRecommendation = {
-  id: number;
-  title: string;
-  overview: string;
-  release_date: string;
-  vote_average: number;
-  poster_path: string | null;
-  genre_ids?: number[];
-};
-
-const GENRE_NAME_TO_ID: Record<string, number> = {
-  Action: 28,
-  Adventure: 12,
-  Animation: 16,
-  Comedy: 35,
-  Crime: 80,
-  Documentary: 99,
-  Drama: 18,
-  Family: 10751,
-  Fantasy: 14,
-  History: 36,
-  Horror: 27,
-  Music: 10402,
-  Mystery: 9648,
-  Romance: 10749,
-  'Sci-Fi': 878,
-  'TV Movie': 10770,
-  Thriller: 53,
-  War: 10752,
-  Western: 37,
-};
-
-const GENRE_ID_TO_NAME: Record<number, string> = {
-  28: 'Action',
-  12: 'Adventure',
-  16: 'Animation',
-  35: 'Comedy',
-  80: 'Crime',
-  99: 'Documentary',
-  18: 'Drama',
-  10751: 'Family',
-  14: 'Fantasy',
-  36: 'History',
-  27: 'Horror',
-  10402: 'Music',
-  9648: 'Mystery',
-  10749: 'Romance',
-  878: 'Sci-Fi',
-  10770: 'TV Movie',
-  53: 'Thriller',
-  10752: 'War',
-  37: 'Western',
-};
-
-function countItems(items: string[]) {
-  const counts: Record<string, number> = {};
-
-  items.forEach((item) => {
-    const trimmedItem = item.trim();
-
-    if (!trimmedItem) return;
-
-    counts[trimmedItem] = (counts[trimmedItem] ?? 0) + 1;
-  });
-
-  return Object.entries(counts)
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count);
-}
-
-function splitGenres(genreText: string) {
-  if (!genreText || genreText === 'Movie' || genreText === 'Unknown Genre') {
-    return [];
-  }
-
-  return genreText.split(',').map((genre) => genre.trim());
-}
-
-function getGenreNames(genreIds?: number[]) {
-  if (!genreIds || genreIds.length === 0) {
-    return 'Unknown Genre';
-  }
-
-  const genreNames = genreIds
-    .map((id) => GENRE_ID_TO_NAME[id])
-    .filter(Boolean)
-    .slice(0, 3);
-
-  if (genreNames.length === 0) {
-    return 'Unknown Genre';
-  }
-
-  return genreNames.join(', ');
-}
-
-function shuffleMovies<T>(movies: T[]) {
-  return [...movies].sort(() => Math.random() - 0.5);
-}
+import { useAccountStore } from '../src/context/account-store';
+import {
+  countItems,
+  fetchRecommendedMovies,
+  getGenreIdsFromCounts,
+  getGenreNames,
+  getMovieRating,
+  getMovieYear,
+  getPosterUrl,
+  splitGenres,
+  type CountItem,
+  type TmdbMovie,
+} from '../src/lib/tmdb';
 
 function renderRankedList(items: CountItem[], emptyMessage: string) {
   if (items.length === 0) {
@@ -135,8 +44,10 @@ function renderRankedList(items: CountItem[], emptyMessage: string) {
 
 export default function RecommendationsScreen() {
   const { watchlist, isLoaded } = useWatchlistStore();
+  const { profile } = useAccountStore();
 
-  const [recommendations, setRecommendations] = useState<TmdbRecommendation[]>(
+  const [recommendations, setRecommendations] = useState<TmdbMovie[]>([]);
+  const [seenRecommendationIds, setSeenRecommendationIds] = useState<string[]>(
     []
   );
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
@@ -144,35 +55,52 @@ export default function RecommendationsScreen() {
   const [hasSearchedRecommendations, setHasSearchedRecommendations] =
     useState(false);
 
-  const watchedMovies = watchlist.filter((movie) => movie.status === 'watched');
+  const watchedMovies = useMemo(() => {
+    return watchlist.filter((movie) => movie.status === 'watched');
+  }, [watchlist]);
 
-  const highlyRatedMovies = watchedMovies.filter(
-    (movie) => movie.userRating != null && movie.userRating >= 8
-  );
+  const highlyRatedMovies = useMemo(() => {
+    return watchedMovies.filter(
+      (movie) => movie.userRating != null && movie.userRating >= 8
+    );
+  }, [watchedMovies]);
 
   const moviesToAnalyze =
     highlyRatedMovies.length > 0 ? highlyRatedMovies : watchedMovies;
 
-  const allHighlights = moviesToAnalyze.flatMap((movie) => movie.highlights ?? []);
-  const allGenres = moviesToAnalyze.flatMap((movie) => splitGenres(movie.genre));
+  const topHighlights = useMemo(() => {
+    const allHighlights = moviesToAnalyze.flatMap(
+      (movie) => movie.highlights ?? []
+    );
 
-  const topHighlights = countItems(allHighlights);
-  const topGenres = countItems(allGenres);
+    return countItems(allHighlights);
+  }, [moviesToAnalyze]);
 
-  const topRatedMovies = [...watchedMovies]
-    .filter((movie) => movie.userRating != null)
-    .sort((a, b) => (b.userRating ?? 0) - (a.userRating ?? 0))
-    .slice(0, 5);
+  const topGenres = useMemo(() => {
+    const allGenres = moviesToAnalyze.flatMap((movie) =>
+      splitGenres(movie.genre)
+    );
+
+    return countItems(allGenres);
+  }, [moviesToAnalyze]);
+
+  const topRatedMovies = useMemo(() => {
+    return [...watchedMovies]
+      .filter((movie) => movie.userRating != null)
+      .sort((a, b) => (b.userRating ?? 0) - (a.userRating ?? 0))
+      .slice(0, 5);
+  }, [watchedMovies]);
+
+  const topGenreIds = useMemo(() => {
+    return getGenreIdsFromCounts(topGenres, 2);
+  }, [topGenres]);
+
+  const savedMovieIds = useMemo(() => {
+    return watchlist.map((movie) => movie.id);
+  }, [watchlist]);
 
   const mainHighlight = topHighlights[0]?.name;
   const mainGenre = topGenres[0]?.name;
-
-  const topGenreIds = topGenres
-    .map((genre) => GENRE_NAME_TO_ID[genre.name])
-    .filter(Boolean)
-    .slice(0, 2);
-
-  const savedMovieIds = watchlist.map((movie) => movie.id);
 
   async function findRecommendations(shouldShuffle = false) {
     try {
@@ -187,74 +115,52 @@ export default function RecommendationsScreen() {
         return;
       }
 
-      if (topGenreIds.length === 0) {
+      if (watchedMovies.length === 0) {
+        setRecommendations([]);
         setRecommendationError(
-          'Add or re-add movies with real genres before finding recommendations.'
+          'Mark at least one movie as watched before finding recommendations.'
         );
         return;
       }
 
-      const currentRecommendationIds = recommendations.map((movie) =>
-        movie.id.toString()
-      );
-
-      const pagesToFetch = shouldShuffle
-        ? [
-            Math.floor(Math.random() * 20) + 1,
-            Math.floor(Math.random() * 20) + 1,
-            Math.floor(Math.random() * 20) + 1,
-          ]
-        : [1];
-
-      const results = await Promise.all(
-        pagesToFetch.map(async (page) => {
-          const response = await fetch(
-            `https://api.themoviedb.org/3/discover/movie?api_key=${apiKey}&sort_by=popularity.desc&vote_count.gte=150&vote_average.gte=6.0&include_adult=false&with_genres=${topGenreIds.join(
-              ','
-            )}&page=${page}`
-          );
-
-          const data = await response.json();
-
-          if (!response.ok) {
-            throw new Error(data.status_message || 'TMDb request failed.');
-          }
-
-          return data.results ?? [];
-        })
-      );
-
-      const allResults: TmdbRecommendation[] = results.flat();
-
-      const uniqueResults = allResults.filter((movie, index, array) => {
-        const movieId = movie.id.toString();
-
-        const isDuplicate =
-          array.findIndex((otherMovie) => otherMovie.id === movie.id) !== index;
-
-        const isSaved = savedMovieIds.includes(movieId);
-        const isCurrentlyShowing =
-          shouldShuffle && currentRecommendationIds.includes(movieId);
-
-        return !isDuplicate && !isSaved && !isCurrentlyShowing;
+      const movies = await fetchRecommendedMovies({
+        apiKey,
+        genreIds: topGenreIds,
+        age: profile?.age,
+        watchedMovies: watchedMovies.map((movie) => ({
+          id: movie.id,
+          title: movie.title,
+          genre: movie.genre,
+          year: movie.year,
+          userRating: movie.userRating,
+          highlights: movie.highlights,
+        })),
+        savedMovieIds,
+        currentRecommendationIds: shouldShuffle
+          ? recommendations.map((movie) => movie.id.toString())
+          : [],
+        seenRecommendationIds: shouldShuffle ? seenRecommendationIds : [],
+        shouldShuffle,
+        limit: 10,
       });
 
-      let finalResults = shuffleMovies(uniqueResults).slice(0, 10);
+      setRecommendations(movies);
 
-      if (finalResults.length < 5) {
-        const backupResults = allResults.filter((movie, index, array) => {
-          const movieId = movie.id.toString();
-
-          const isDuplicate =
-            array.findIndex((otherMovie) => otherMovie.id === movie.id) !== index;
-
-          return !isDuplicate && !savedMovieIds.includes(movieId);
-        });
-
-        finalResults = shuffleMovies(backupResults).slice(0, 10);
+      if (movies.length === 0) {
+        setRecommendationError(
+          'No unsaved matches were available. Rate another watched movie or try again.'
+        );
       }
 
-      setRecommendations(finalResults);
+      const newIds = movies.map((movie) => movie.id.toString());
+
+      setSeenRecommendationIds((currentIds) => {
+        if (!shouldShuffle) {
+          return newIds;
+        }
+
+        return Array.from(new Set([...currentIds, ...newIds]));
+      });
     } catch (error) {
       console.log('Recommendation search failed:', error);
       setRecommendationError('Could not connect to TMDb.');
@@ -349,8 +255,9 @@ export default function RecommendationsScreen() {
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Recommended Movies</Text>
         <Text style={styles.recommendationText}>
-          These are pulled from TMDb using your top genres. Your highlights help
-          explain your taste, and later we can make them affect ranking more.
+          These blend movies related to your favorites with your ratings, top
+          genres, selected highlights, age suitability, quality, and popularity.
+          Saved movies are filtered out automatically.
         </Text>
 
         {!hasSearchedRecommendations && (
@@ -374,20 +281,10 @@ export default function RecommendationsScreen() {
         ) : null}
 
         {recommendations.map((movie) => {
-          const year = movie.release_date
-            ? movie.release_date.slice(0, 4)
-            : 'Unknown';
-
-          const rating =
-            typeof movie.vote_average === 'number'
-              ? movie.vote_average.toFixed(1)
-              : 'N/A';
-
-          const posterUrl = movie.poster_path
-            ? `https://image.tmdb.org/t/p/w500${movie.poster_path}`
-            : null;
-
-          const genre = getGenreNames(movie.genre_ids);
+          const year = getMovieYear(movie);
+          const rating = getMovieRating(movie);
+          const genre = getGenreNames(movie.genre_ids, 3);
+          const posterUrl = getPosterUrl(movie.poster_path);
 
           return (
             <Link
