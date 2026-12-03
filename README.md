@@ -4,6 +4,16 @@ MyMovies is an Expo and React Native movie discovery app. Users can search
 TMDb, keep plan-to-watch and watched lists, rate movies, select highlights,
 and build a taste profile.
 
+## Download for Android (APK)
+
+Download the latest standalone Android APK from the [GitHub Releases page](https://github.com/PashaSarrafi/MyMovies/releases/latest).
+
+To install it on an Android device:
+
+1. Download the `.apk` file from the latest release.
+2. Open the downloaded file and allow **Install unknown apps** when prompted by Android.
+3. Follow the on-screen prompts to install MyMovies.
+
 ## Recommendation signals
 
 Recommendations blend several independent TMDb candidate sources and rank

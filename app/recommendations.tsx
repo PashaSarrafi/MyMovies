@@ -44,8 +44,9 @@ function renderRankedList(items: CountItem[], emptyMessage: string) {
 
 export default function RecommendationsScreen() {
   const { watchlist, isLoaded } = useWatchlistStore();
-  const { profile } = useAccountStore();
+  const { profile, userId, email, signOut } = useAccountStore();
 
+  const [signingOut, setSigningOut] = useState(false);
   const [recommendations, setRecommendations] = useState<TmdbMovie[]>([]);
   const [seenRecommendationIds, setSeenRecommendationIds] = useState<string[]>(
     []
@@ -101,6 +102,15 @@ export default function RecommendationsScreen() {
 
   const mainHighlight = topHighlights[0]?.name;
   const mainGenre = topGenres[0]?.name;
+
+  async function handleSignOut() {
+    try {
+      setSigningOut(true);
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   async function findRecommendations(shouldShuffle = false) {
     try {
@@ -179,6 +189,50 @@ export default function RecommendationsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <View style={styles.accountCard}>
+        {userId ? (
+          <>
+            <Text style={styles.accountName}>
+              {profile?.displayName?.trim() || 'Movie Fan'}
+            </Text>
+            <Text style={styles.accountEmail}>{email || 'Signed in'}</Text>
+
+            <View style={styles.accountActions}>
+              <Link href="/profile" asChild>
+                <Pressable style={styles.editProfileButton}>
+                  <Text style={styles.accountButtonText}>Edit Profile</Text>
+                </Pressable>
+              </Link>
+
+              <Pressable
+                style={styles.signOutButton}
+                onPress={handleSignOut}
+                disabled={signingOut}
+              >
+                <Text style={styles.accountButtonText}>
+                  {signingOut ? 'Signing Out...' : 'Sign Out'}
+                </Text>
+              </Pressable>
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={styles.accountName}>Guest</Text>
+            <Text style={styles.accountEmail}>
+              Sign in to manage your profile and personalize recommendations.
+            </Text>
+
+            <View style={styles.accountActions}>
+              <Link href="/sign-in" asChild>
+                <Pressable style={styles.editProfileButton}>
+                  <Text style={styles.accountButtonText}>Sign In</Text>
+                </Pressable>
+              </Link>
+            </View>
+          </>
+        )}
+      </View>
+
       <Text style={styles.title}>Taste Profile</Text>
       <Text style={styles.subtitle}>
         Based on your watched movies, ratings, genres, and highlights.
@@ -400,6 +454,48 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 16,
     marginBottom: 16,
+  },
+  accountCard: {
+    backgroundColor: '#1f2937',
+    borderWidth: 1,
+    borderColor: '#374151',
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 20,
+  },
+  accountName: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  accountEmail: {
+    color: '#9ca3af',
+    fontSize: 14,
+    marginBottom: 14,
+  },
+  accountActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  editProfileButton: {
+    flex: 1,
+    backgroundColor: '#2563eb',
+    paddingVertical: 11,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  signOutButton: {
+    flex: 1,
+    backgroundColor: '#7f1d1d',
+    paddingVertical: 11,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  accountButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
   },
   sectionTitle: {
     color: '#ffffff',
