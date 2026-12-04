@@ -25,6 +25,7 @@ type FetchRecommendedMoviesParams = {
   age?: number | null;
   watchedMovies?: RecommendationSeedMovie[];
   savedMovieIds: string[];
+  notInterestedIds?: number[];
   currentRecommendationIds?: string[];
   seenRecommendationIds?: string[];
   shouldShuffle?: boolean;
@@ -218,7 +219,14 @@ export function getGenreIdsFromCounts(items: CountItem[], limit = 2) {
 }
 
 export function shuffleMovies<T>(movies: T[]) {
-  return [...movies].sort(() => Math.random() - 0.5);
+  const shuffled = [...movies];
+
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+  }
+
+  return shuffled;
 }
 
 export function normalizeGenreSearch(text: string) {
@@ -352,34 +360,24 @@ function selectRecommendations(
   savedMovieIds: Set<string>,
   currentRecommendationIds: Set<string>,
   seenRecommendationIds: Set<string>,
+  notInterestedIds: Set<number>,
   limit: number
 ) {
-  const filters = [
-    (movieId: string) =>
-      !savedMovieIds.has(movieId) &&
-      !currentRecommendationIds.has(movieId) &&
-      !seenRecommendationIds.has(movieId),
-    (movieId: string) =>
-      !savedMovieIds.has(movieId) && !currentRecommendationIds.has(movieId),
-    (movieId: string) => !savedMovieIds.has(movieId),
-  ];
-
-  for (const filter of filters) {
-    const selected = rankedCandidates
-      .filter(({ movie }) => filter(movie.id.toString()))
-      .slice(0, limit)
-      .map(({ movie }) => movie);
-
-    if (selected.length >= Math.min(5, limit)) {
-      return selected;
-    }
-
-    if (selected.length > 0 && filter === filters[filters.length - 1]) {
-      return selected;
-    }
-  }
-
-  return [];
+  const eligible = rankedCandidates.filter(({ movie }) =>
+    !savedMovieIds.has(movie.id.toString()) && !notInterestedIds.has(movie.id)
+  );
+  const fresh = eligible.filter(
+    ({ movie }) =>
+      !currentRecommendationIds.has(movie.id.toString()) &&
+      !seenRecommendationIds.has(movie.id.toString())
+  );
+  const repeatable = eligible.filter(
+    ({ movie }) =>
+      !currentRecommendationIds.has(movie.id.toString()) &&
+      (currentRecommendationIds.has(movie.id.toString()) ||
+        seenRecommendationIds.has(movie.id.toString()))
+  );
+  return [...fresh, ...repeatable].slice(0, limit).map(({ movie }) => movie);
 }
 
 export async function fetchNewMovies(apiKey: string, limit = 10) {
@@ -396,6 +394,7 @@ export async function fetchRecommendedMovies({
   age = null,
   watchedMovies = [],
   savedMovieIds,
+  notInterestedIds = [],
   currentRecommendationIds = [],
   seenRecommendationIds = [],
   shouldShuffle = false,
@@ -408,6 +407,7 @@ export async function fetchRecommendedMovies({
   const savedMovieIdSet = new Set(savedMovieIds);
   const currentRecommendationIdSet = new Set(currentRecommendationIds);
   const seenRecommendationIdSet = new Set(seenRecommendationIds);
+  const notInterestedIdSet = new Set(notInterestedIds);
   const ageCertificationQuery = getAgeCertificationQuery(age);
   const highlightGenreWeights = getHighlightGenreWeights(watchedMovies);
   const ratingGenreWeights = getRatingGenreWeights(watchedMovies);
@@ -423,7 +423,7 @@ export async function fetchRecommendedMovies({
   if (discoveryGenreIds.length > 0) {
     const genreQuery = discoveryGenreIds.join('|');
     const pagesToFetch = shouldShuffle
-      ? [1, ...getRandomPages(2, 10, 2)]
+      ? shuffleMovies(Array.from({ length: 8 }, (_, index) => index + 1))
       : [1, 2];
 
     pagesToFetch.forEach((page) => {
@@ -434,10 +434,14 @@ export async function fetchRecommendedMovies({
       );
     });
 
-    genreIds.slice(0, 2).forEach((genreId) => {
+    const seedGenreIds = shouldShuffle
+      ? shuffleMovies(discoveryGenreIds).slice(0, Math.min(4, discoveryGenreIds.length))
+      : genreIds.slice(0, 2);
+    seedGenreIds.forEach((genreId) => {
+      const page = shouldShuffle ? getRandomPages(1, 8)[0] : 1;
       recommendationRequests.push(
         fetchTmdbMovieList(
-          `${TMDB_API_BASE_URL}/discover/movie?api_key=${apiKey}&sort_by=vote_average.desc&vote_count.gte=150&include_adult=false&with_genres=${genreId}&page=1${ageCertificationQuery}`
+          `${TMDB_API_BASE_URL}/discover/movie?api_key=${apiKey}&sort_by=vote_average.desc&vote_count.gte=150&include_adult=false&with_genres=${genreId}&page=${page}${ageCertificationQuery}`
         ).then((movies) => ({ movies, baseScore: 4 }))
       );
     });
@@ -447,17 +451,17 @@ export async function fetchRecommendedMovies({
   // Certification cannot be applied to this endpoint, so minors stay on the
   // certification-filtered discovery path above.
   if (age == null || age >= 18) {
-    const ratedSeeds = [...watchedMovies]
+    const ratedSeeds = shuffleMovies([...watchedMovies]
       .filter((movie) => movie.userRating == null || movie.userRating >= 7)
       .sort((a, b) => (b.userRating ?? 6) - (a.userRating ?? 6))
-      .slice(0, 3);
+    ).slice(0, shouldShuffle ? 5 : 3);
 
     ratedSeeds.forEach((movie) => {
       const ratingBoost = movie.userRating == null ? 0 : movie.userRating * 0.35;
 
       recommendationRequests.push(
         fetchTmdbMovieList(
-          `${TMDB_API_BASE_URL}/movie/${movie.id}/recommendations?api_key=${apiKey}&language=en-US&page=1`
+          `${TMDB_API_BASE_URL}/movie/${movie.id}/recommendations?api_key=${apiKey}&language=en-US&page=${shouldShuffle ? getRandomPages(1, 8)[0] : 1}`
         ).then((movies) => ({ movies, baseScore: 8 + ratingBoost }))
       );
     });
@@ -465,7 +469,9 @@ export async function fetchRecommendedMovies({
 
   // A broad, quality-controlled source guarantees useful candidates when a
   // taste signal is new, niche, or absent from TMDb's recommendation graph.
-  const backupPages = shouldShuffle ? [1, ...getRandomPages(2, 5, 2)] : [1, 2];
+  const backupPages = shouldShuffle
+    ? shuffleMovies(Array.from({ length: 8 }, (_, index) => index + 1))
+    : [1, 2];
 
   backupPages.forEach((page) => {
     recommendationRequests.push(
@@ -495,11 +501,16 @@ export async function fetchRecommendedMovies({
     shouldShuffle
   );
 
+  const shuffledCandidates = shouldShuffle
+    ? shuffleMovies(rankedCandidates)
+    : rankedCandidates;
+
   return selectRecommendations(
-    rankedCandidates,
+    shuffledCandidates,
     savedMovieIdSet,
     currentRecommendationIdSet,
     seenRecommendationIdSet,
+    notInterestedIdSet,
     limit
   );
 }

@@ -30,7 +30,7 @@ import {
 const APP_VERSION = '1.3.1';
 
 export default function Index() {
-  const { watchlist, isLoaded } = useWatchlistStore();
+  const { watchlist, notInterestedIds, isLoaded } = useWatchlistStore();
   const { profile } = useAccountStore();
 
   const [newMovies, setNewMovies] = useState<TmdbMovie[]>([]);
@@ -110,6 +110,7 @@ export default function Index() {
           highlights: movie.highlights,
         })),
         savedMovieIds: watchlist.map((movie) => movie.id),
+        notInterestedIds,
         currentRecommendationIds: shouldShuffle
           ? recommendedMovies.map((movie) => movie.id.toString())
           : [],
@@ -118,9 +119,11 @@ export default function Index() {
         limit: 10,
       });
 
-      setRecommendedMovies(movies);
+      setRecommendedMovies(
+        movies.filter((movie) => !notInterestedIds.includes(movie.id))
+      );
 
-      if (movies.length === 0) {
+      if (movies.filter((movie) => !notInterestedIds.includes(movie.id)).length === 0) {
         setRecommendationError(
           'No unsaved matches were available. Rate another watched movie or try shuffling again.'
         );
@@ -176,6 +179,13 @@ export default function Index() {
     // The automatic load intentionally ignores shuffle-only recommendation state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoaded, genreKey, tasteSignalKey, profile?.age]);
+
+  useEffect(() => {
+    const dismissedIds = new Set(notInterestedIds);
+    setRecommendedMovies((current) =>
+      current.filter((movie) => !dismissedIds.has(movie.id))
+    );
+  }, [notInterestedIds]);
 
   function renderMovieCard(item: TmdbMovie) {
     const year = getMovieYear(item);

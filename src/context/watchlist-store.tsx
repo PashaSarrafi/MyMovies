@@ -34,6 +34,7 @@ type NewMovie = {
 
 type WatchlistStoreType = {
   watchlist: Movie[];
+  notInterestedIds: number[];
   isLoaded: boolean;
   addMovie: (movie: NewMovie) => void;
   addWatchedMovie: (movie: NewMovie) => void;
@@ -44,9 +45,12 @@ type WatchlistStoreType = {
   clearUserRating: (id: string) => void;
   toggleMovieHighlight: (id: string, highlight: string) => void;
   clearMovieHighlights: (id: string) => void;
+  markNotInterested: (movieId: number) => void;
+  unmarkNotInterested: (movieId: number) => void;
 };
 
 const STORAGE_KEY = 'movie-list-watchlist';
+const NOT_INTERESTED_STORAGE_KEY = 'movie-list-not-interested';
 
 const WatchlistStore = createContext<WatchlistStoreType | null>(null);
 
@@ -58,18 +62,24 @@ export function WatchlistStoreProvider({
   userId: string;
 }) {
   const [watchlist, setWatchlist] = useState<Movie[]>([]);
+  const [notInterestedIds, setNotInterestedIds] = useState<number[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadedStorageKey, setLoadedStorageKey] = useState<string | null>(null);
   const storageKey = `${STORAGE_KEY}:${userId}`;
+  const notInterestedStorageKey = `${NOT_INTERESTED_STORAGE_KEY}:${userId}`;
 
   useEffect(() => {
     async function loadWatchlist() {
       setIsLoaded(false);
       setLoadedStorageKey(null);
       setWatchlist([]);
+      setNotInterestedIds([]);
 
       try {
-        let savedMovies = await AsyncStorage.getItem(storageKey);
+        let [savedMovies, savedNotInterested] = await Promise.all([
+          AsyncStorage.getItem(storageKey),
+          AsyncStorage.getItem(notInterestedStorageKey),
+        ]);
 
         // Migrate the original single-user library into the first account.
         if (!savedMovies) {
@@ -91,6 +101,16 @@ export function WatchlistStoreProvider({
 
           setWatchlist(updatedMovies);
         }
+
+        if (savedNotInterested) {
+          const parsedIds = JSON.parse(savedNotInterested);
+
+          if (Array.isArray(parsedIds)) {
+            setNotInterestedIds(
+              parsedIds.filter((id): id is number => typeof id === 'number')
+            );
+          }
+        }
       } catch (error) {
         console.log('Failed to load watchlist:', error);
       } finally {
@@ -100,7 +120,7 @@ export function WatchlistStoreProvider({
     }
 
     loadWatchlist();
-  }, [storageKey]);
+  }, [notInterestedStorageKey, storageKey]);
 
   useEffect(() => {
     async function saveWatchlist() {
@@ -115,6 +135,29 @@ export function WatchlistStoreProvider({
 
     saveWatchlist();
   }, [watchlist, isLoaded, loadedStorageKey, storageKey]);
+
+  useEffect(() => {
+    async function saveNotInterested() {
+      if (!isLoaded || loadedStorageKey !== storageKey) return;
+
+      try {
+        await AsyncStorage.setItem(
+          notInterestedStorageKey,
+          JSON.stringify(notInterestedIds)
+        );
+      } catch (error) {
+        console.log('Failed to save not interested list:', error);
+      }
+    }
+
+    saveNotInterested();
+  }, [
+    notInterestedIds,
+    isLoaded,
+    loadedStorageKey,
+    notInterestedStorageKey,
+    storageKey,
+  ]);
 
   function addMovie(movie: NewMovie) {
     setWatchlist((current) => {
@@ -228,10 +271,25 @@ export function WatchlistStoreProvider({
     );
   }
 
+  function markNotInterested(movieId: number) {
+    if (!Number.isFinite(movieId)) return;
+
+    setNotInterestedIds((current) =>
+      current.includes(movieId) ? current : [...current, movieId]
+    );
+  }
+
+  function unmarkNotInterested(movieId: number) {
+    setNotInterestedIds((current) =>
+      current.filter((item) => item !== movieId)
+    );
+  }
+
   return (
     <WatchlistStore.Provider
       value={{
         watchlist,
+        notInterestedIds,
         isLoaded,
         addMovie,
         addWatchedMovie,
@@ -242,6 +300,8 @@ export function WatchlistStoreProvider({
         clearUserRating,
         toggleMovieHighlight,
         clearMovieHighlights,
+        markNotInterested,
+        unmarkNotInterested,
       }}
     >
       {children}

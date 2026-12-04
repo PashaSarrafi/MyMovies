@@ -1,5 +1,5 @@
 import { Link } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -43,7 +43,7 @@ function renderRankedList(items: CountItem[], emptyMessage: string) {
 }
 
 export default function RecommendationsScreen() {
-  const { watchlist, isLoaded } = useWatchlistStore();
+  const { watchlist, notInterestedIds, isLoaded } = useWatchlistStore();
   const { profile, userId, email, signOut } = useAccountStore();
 
   const [signingOut, setSigningOut] = useState(false);
@@ -55,6 +55,13 @@ export default function RecommendationsScreen() {
   const [recommendationError, setRecommendationError] = useState('');
   const [hasSearchedRecommendations, setHasSearchedRecommendations] =
     useState(false);
+
+  useEffect(() => {
+    const dismissedIds = new Set(notInterestedIds);
+    setRecommendations((current) =>
+      current.filter((movie) => !dismissedIds.has(movie.id))
+    );
+  }, [notInterestedIds]);
 
   const watchedMovies = useMemo(() => {
     return watchlist.filter((movie) => movie.status === 'watched');
@@ -146,6 +153,7 @@ export default function RecommendationsScreen() {
           highlights: movie.highlights,
         })),
         savedMovieIds,
+        notInterestedIds,
         currentRecommendationIds: shouldShuffle
           ? recommendations.map((movie) => movie.id.toString())
           : [],
@@ -154,9 +162,11 @@ export default function RecommendationsScreen() {
         limit: 10,
       });
 
-      setRecommendations(movies);
+      setRecommendations(
+        movies.filter((movie) => !notInterestedIds.includes(movie.id))
+      );
 
-      if (movies.length === 0) {
+      if (movies.filter((movie) => !notInterestedIds.includes(movie.id)).length === 0) {
         setRecommendationError(
           'No unsaved matches were available. Rate another watched movie or try again.'
         );

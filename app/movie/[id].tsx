@@ -14,11 +14,22 @@ export default function MovieDetailsScreen() {
   const { id, title, year, genre, rating, description, posterPath } =
     useLocalSearchParams();
 
-  const { watchlist, addMovie, addWatchedMovie } = useWatchlistStore();
+  const {
+    watchlist,
+    notInterestedIds,
+    addMovie,
+    addWatchedMovie,
+    markNotInterested,
+    unmarkNotInterested,
+  } = useWatchlistStore();
 
   const movieId = String(id);
+  const numericMovieId = Number(movieId);
 
   const existingMovie = watchlist.find((movie) => movie.id === movieId);
+  const isNotInterested =
+    Number.isFinite(numericMovieId) &&
+    notInterestedIds.includes(numericMovieId);
 
   const posterPathText = Array.isArray(posterPath)
     ? posterPath[0]
@@ -58,6 +69,18 @@ export default function MovieDetailsScreen() {
     goToMovieReview();
   }
 
+  function handleNotInterestedPress() {
+    if (!Number.isFinite(numericMovieId)) return;
+
+    if (isNotInterested) {
+      unmarkNotInterested(numericMovieId);
+      return;
+    }
+
+    markNotInterested(numericMovieId);
+    router.back();
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {posterUrl ? (
@@ -88,20 +111,35 @@ export default function MovieDetailsScreen() {
       <Text style={styles.sectionTitle}>Description</Text>
       <Text style={styles.description}>{description}</Text>
 
-      <Pressable
-        style={[
-          styles.button,
-          existingMovie?.status === 'watchlist' && styles.disabledButton,
-        ]}
-        onPress={handleAddToPlanToWatch}
-        disabled={existingMovie?.status === 'watchlist'}
-      >
-        <Text style={styles.buttonText}>
-          {existingMovie?.status === 'watchlist'
-            ? 'Already in Plan to Watch'
-            : 'Add to Plan to Watch'}
-        </Text>
-      </Pressable>
+      <View style={styles.primaryActionsRow}>
+        <Pressable
+          style={[
+            styles.button,
+            styles.primaryActionButton,
+            existingMovie?.status === 'watchlist' && styles.disabledButton,
+          ]}
+          onPress={handleAddToPlanToWatch}
+          disabled={existingMovie?.status === 'watchlist'}
+        >
+          <Text style={styles.buttonText}>
+            {existingMovie?.status === 'watchlist'
+              ? 'In Plan to Watch'
+              : 'Add to Plan to Watch'}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[
+            styles.notInterestedButton,
+            isNotInterested && styles.undoNotInterestedButton,
+          ]}
+          onPress={handleNotInterestedPress}
+        >
+          <Text style={styles.buttonText}>
+            {isNotInterested ? 'Undo Not Interested' : 'Not Interested'}
+          </Text>
+        </Pressable>
+      </View>
 
       <Pressable style={styles.watchedButton} onPress={handleWatchedButtonPress}>
         <Text style={styles.buttonText}>
@@ -186,12 +224,37 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     marginBottom: 30,
   },
+  primaryActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 12,
+  },
+  primaryActionButton: {
+    flex: 1,
+    marginBottom: 0,
+  },
   button: {
     backgroundColor: '#2563eb',
     paddingVertical: 16,
+    paddingHorizontal: 12,
     borderRadius: 12,
     alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 12,
+  },
+  notInterestedButton: {
+    flex: 1,
+    backgroundColor: '#374151',
+    borderWidth: 1,
+    borderColor: '#4b5563',
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  undoNotInterestedButton: {
+    backgroundColor: '#4b5563',
   },
   watchedButton: {
     backgroundColor: '#166534',
