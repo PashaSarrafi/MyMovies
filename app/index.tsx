@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { Link } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -27,7 +28,7 @@ import {
   type TmdbMovie,
 } from '../src/lib/tmdb';
 
-const APP_VERSION = '1.3.1';
+const APP_VERSION = Constants.expoConfig?.version ?? '1.5.0';
 
 export default function Index() {
   const { watchlist, notInterestedIds, isLoaded } = useWatchlistStore();
