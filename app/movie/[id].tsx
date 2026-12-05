@@ -26,7 +26,7 @@ export default function MovieDetailsScreen() {
   const movieId = String(id);
   const numericMovieId = Number(movieId);
 
-  const existingMovie = watchlist.find((movie) => movie.id === movieId);
+  const existingMovie = watchlist.find((movie) => Number(movie.id) === numericMovieId);
   const isNotInterested =
     Number.isFinite(numericMovieId) &&
     notInterestedIds.includes(numericMovieId);
@@ -77,7 +77,15 @@ export default function MovieDetailsScreen() {
       return;
     }
 
-    markNotInterested(numericMovieId);
+    markNotInterested({
+      id: numericMovieId,
+      title: String(title),
+      year: String(year),
+      genre: String(genre),
+      rating: String(rating),
+      description: String(description),
+      posterPath: posterPathText || null,
+    });
     router.back();
   }
 
@@ -98,6 +106,23 @@ export default function MovieDetailsScreen() {
       </Text>
 
       <Text style={styles.rating}>Community Rating: {rating}/10</Text>
+
+      {existingMovie?.userRating != null && (
+        <View style={styles.savedReviewCard}>
+          <Text style={styles.savedReviewTitle}>Your Review</Text>
+          <Text style={styles.savedReviewRating}>Your Rating: {existingMovie.userRating}/10</Text>
+          {existingMovie.highlights.length > 0 ? (
+            <Text style={styles.savedReviewText}>
+              Highlights: {existingMovie.highlights.join(' • ')}
+            </Text>
+          ) : (
+            <Text style={styles.savedReviewText}>No highlights selected.</Text>
+          )}
+          <Pressable onPress={goToMovieReview}>
+            <Text style={styles.editReviewText}>Edit saved review</Text>
+          </Pressable>
+        </View>
+      )}
 
       {existingMovie ? (
         <View style={styles.savedBadge}>
@@ -211,6 +236,37 @@ const styles = StyleSheet.create({
     color: '#d1d5db',
     fontSize: 14,
     fontWeight: '600',
+  },
+  savedReviewCard: {
+    backgroundColor: '#1f2937',
+    borderWidth: 1,
+    borderColor: '#374151',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 22,
+  },
+  savedReviewTitle: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  savedReviewRating: {
+    color: '#fbbf24',
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 5,
+  },
+  savedReviewText: {
+    color: '#d1d5db',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  editReviewText: {
+    color: '#60a5fa',
+    fontSize: 14,
+    fontWeight: '700',
+    marginTop: 10,
   },
   sectionTitle: {
     color: '#ffffff',

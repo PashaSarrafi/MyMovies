@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  useCallback,
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -32,9 +34,12 @@ type NewMovie = {
   posterPath?: string | null;
 };
 
+export type NotInterestedMovie = Omit<NewMovie, 'id'> & { id: number };
+
 type WatchlistStoreType = {
   watchlist: Movie[];
   notInterestedIds: number[];
+  notInterestedMovies: NotInterestedMovie[];
   isLoaded: boolean;
   addMovie: (movie: NewMovie) => void;
   addWatchedMovie: (movie: NewMovie) => void;
@@ -45,8 +50,9 @@ type WatchlistStoreType = {
   clearUserRating: (id: string) => void;
   toggleMovieHighlight: (id: string, highlight: string) => void;
   clearMovieHighlights: (id: string) => void;
-  markNotInterested: (movieId: number) => void;
+  markNotInterested: (movie: NotInterestedMovie | number) => void;
   unmarkNotInterested: (movieId: number) => void;
+  hydrateNotInterestedMovies: (movies: NotInterestedMovie[]) => void;
 };
 
 const STORAGE_KEY = 'movie-list-watchlist';
@@ -63,8 +69,10 @@ export function WatchlistStoreProvider({
 }) {
   const [watchlist, setWatchlist] = useState<Movie[]>([]);
   const [notInterestedIds, setNotInterestedIds] = useState<number[]>([]);
+  const [notInterestedMovies, setNotInterestedMovies] = useState<NotInterestedMovie[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadedStorageKey, setLoadedStorageKey] = useState<string | null>(null);
+  const writeQueue = useRef<Promise<void>>(Promise.resolve());
   const storageKey = `${STORAGE_KEY}:${userId}`;
   const notInterestedStorageKey = `${NOT_INTERESTED_STORAGE_KEY}:${userId}`;
 
@@ -74,6 +82,7 @@ export function WatchlistStoreProvider({
       setLoadedStorageKey(null);
       setWatchlist([]);
       setNotInterestedIds([]);
+      setNotInterestedMovies([]);
 
       try {
         let [savedMovies, savedNotInterested] = await Promise.all([
@@ -103,13 +112,33 @@ export function WatchlistStoreProvider({
         }
 
         if (savedNotInterested) {
-          const parsedIds = JSON.parse(savedNotInterested);
-
-          if (Array.isArray(parsedIds)) {
-            setNotInterestedIds(
-              parsedIds.filter((id): id is number => typeof id === 'number')
-            );
-          }
+          const parsedNotInterested: unknown = JSON.parse(savedNotInterested);
+          const savedEntries = Array.isArray(parsedNotInterested)
+            ? parsedNotInterested
+            : typeof parsedNotInterested === 'object' && parsedNotInterested !== null
+              ? (parsedNotInterested as { movies?: unknown[] }).movies ?? []
+              : [];
+          const savedSummaries = savedEntries.filter(
+            (entry): entry is NotInterestedMovie =>
+              typeof entry === 'object' && entry !== null &&
+              Number.isFinite(Number((entry as { id?: unknown }).id)) &&
+              typeof (entry as { title?: unknown }).title === 'string'
+          ).map((movie) => ({ ...movie, id: Number(movie.id) }));
+          const legacyIds = Array.isArray(parsedNotInterested)
+            ? parsedNotInterested.filter((id): id is number =>
+                typeof id === 'number' && Number.isFinite(id)
+              )
+            : typeof parsedNotInterested === 'object' && parsedNotInterested !== null
+              ? ((parsedNotInterested as { legacyIds?: unknown[] }).legacyIds ?? [])
+                  .filter((id): id is number => Number.isFinite(Number(id)))
+                  .map(Number)
+              : [];
+          const allIds = Array.from(new Set([
+            ...savedSummaries.map((movie) => movie.id),
+            ...legacyIds,
+          ]));
+          setNotInterestedMovies(savedSummaries);
+          setNotInterestedIds(allIds);
         }
       } catch (error) {
         console.log('Failed to load watchlist:', error);
@@ -127,7 +156,11 @@ export function WatchlistStoreProvider({
       if (!isLoaded || loadedStorageKey !== storageKey) return;
 
       try {
-        await AsyncStorage.setItem(storageKey, JSON.stringify(watchlist));
+        const serializedWatchlist = JSON.stringify(watchlist);
+        writeQueue.current = writeQueue.current
+          .catch(() => undefined)
+          .then(() => AsyncStorage.setItem(storageKey, serializedWatchlist));
+        await writeQueue.current;
       } catch (error) {
         console.log('Failed to save watchlist:', error);
       }
@@ -141,10 +174,16 @@ export function WatchlistStoreProvider({
       if (!isLoaded || loadedStorageKey !== storageKey) return;
 
       try {
-        await AsyncStorage.setItem(
-          notInterestedStorageKey,
-          JSON.stringify(notInterestedIds)
-        );
+        const serializedDismissals = JSON.stringify({
+            movies: notInterestedMovies,
+            legacyIds: notInterestedIds.filter(
+              (id) => !notInterestedMovies.some((movie) => Number(movie.id) === Number(id))
+            ),
+          });
+        writeQueue.current = writeQueue.current
+          .catch(() => undefined)
+          .then(() => AsyncStorage.setItem(notInterestedStorageKey, serializedDismissals));
+        await writeQueue.current;
       } catch (error) {
         console.log('Failed to save not interested list:', error);
       }
@@ -153,6 +192,7 @@ export function WatchlistStoreProvider({
     saveNotInterested();
   }, [
     notInterestedIds,
+    notInterestedMovies,
     isLoaded,
     loadedStorageKey,
     notInterestedStorageKey,
@@ -161,7 +201,7 @@ export function WatchlistStoreProvider({
 
   function addMovie(movie: NewMovie) {
     setWatchlist((current) => {
-      const exists = current.some((item) => item.id === movie.id);
+      const exists = current.some((item) => Number(item.id) === Number(movie.id));
       if (exists) return current;
 
       return [
@@ -179,11 +219,11 @@ export function WatchlistStoreProvider({
 
   function addWatchedMovie(movie: NewMovie) {
     setWatchlist((current) => {
-      const exists = current.some((item) => item.id === movie.id);
+      const exists = current.some((item) => Number(item.id) === Number(movie.id));
 
       if (exists) {
         return current.map((item) =>
-          item.id === movie.id
+          Number(item.id) === Number(movie.id)
             ? {
                 ...item,
                 ...movie,
@@ -210,13 +250,13 @@ export function WatchlistStoreProvider({
   }
 
   function removeMovie(id: string) {
-    setWatchlist((current) => current.filter((item) => item.id !== id));
+    setWatchlist((current) => current.filter((item) => Number(item.id) !== Number(id)));
   }
 
   function markAsWatched(id: string) {
     setWatchlist((current) =>
       current.map((item) =>
-        item.id === id ? { ...item, status: 'watched' } : item
+        Number(item.id) === Number(id) ? { ...item, status: 'watched' } : item
       )
     );
   }
@@ -224,7 +264,7 @@ export function WatchlistStoreProvider({
   function moveToWatchlist(id: string) {
     setWatchlist((current) =>
       current.map((item) =>
-        item.id === id ? { ...item, status: 'watchlist' } : item
+        Number(item.id) === Number(id) ? { ...item, status: 'watchlist' } : item
       )
     );
   }
@@ -232,7 +272,9 @@ export function WatchlistStoreProvider({
   function setUserRating(id: string, value: number) {
     setWatchlist((current) =>
       current.map((item) =>
-        item.id === id ? { ...item, userRating: value } : item
+        Number(item.id) === Number(id)
+          ? { ...item, status: 'watched', userRating: value }
+          : item
       )
     );
   }
@@ -240,7 +282,7 @@ export function WatchlistStoreProvider({
   function clearUserRating(id: string) {
     setWatchlist((current) =>
       current.map((item) =>
-        item.id === id ? { ...item, userRating: null } : item
+        Number(item.id) === Number(id) ? { ...item, userRating: null } : item
       )
     );
   }
@@ -248,7 +290,7 @@ export function WatchlistStoreProvider({
   function toggleMovieHighlight(id: string, highlight: string) {
     setWatchlist((current) =>
       current.map((item) => {
-        if (item.id !== id) return item;
+        if (Number(item.id) !== Number(id)) return item;
 
         const currentHighlights = item.highlights ?? [];
         const alreadySelected = currentHighlights.includes(highlight);
@@ -266,30 +308,44 @@ export function WatchlistStoreProvider({
   function clearMovieHighlights(id: string) {
     setWatchlist((current) =>
       current.map((item) =>
-        item.id === id ? { ...item, highlights: [] } : item
+        Number(item.id) === Number(id) ? { ...item, highlights: [] } : item
       )
     );
   }
 
-  function markNotInterested(movieId: number) {
-    if (!Number.isFinite(movieId)) return;
+  function markNotInterested(movie: NotInterestedMovie | number) {
+    const summary: NotInterestedMovie = typeof movie === 'number'
+      ? { id: movie, title: `Movie #${movie}`, year: 'Unknown', genre: 'Unknown Genre', rating: 'N/A', description: 'No description available.', posterPath: null }
+      : { ...movie, id: Number(movie.id) };
+    if (!Number.isFinite(summary.id)) return;
 
-    setNotInterestedIds((current) =>
-      current.includes(movieId) ? current : [...current, movieId]
-    );
+    setNotInterestedIds((current) => current.includes(summary.id) ? current : [...current, summary.id]);
+    setNotInterestedMovies((current) => current.some((item) => Number(item.id) === Number(summary.id))
+      ? current.map((item) => Number(item.id) === Number(summary.id) ? { ...item, ...summary } : item)
+      : [...current, summary]);
   }
 
   function unmarkNotInterested(movieId: number) {
-    setNotInterestedIds((current) =>
-      current.filter((item) => item !== movieId)
-    );
+    const normalizedId = Number(movieId);
+    setNotInterestedIds((current) => current.filter((item) => Number(item) !== normalizedId));
+    setNotInterestedMovies((current) => current.filter((item) => Number(item.id) !== normalizedId));
   }
+
+  const hydrateNotInterestedMovies = useCallback((movies: NotInterestedMovie[]) => {
+    if (movies.length === 0) return;
+    setNotInterestedMovies((current) => {
+      const byId = new Map(current.map((movie) => [Number(movie.id), movie]));
+      movies.forEach((movie) => byId.set(Number(movie.id), { ...movie, id: Number(movie.id) }));
+      return Array.from(byId.values());
+    });
+  }, []);
 
   return (
     <WatchlistStore.Provider
       value={{
         watchlist,
         notInterestedIds,
+        notInterestedMovies,
         isLoaded,
         addMovie,
         addWatchedMovie,
@@ -302,6 +358,7 @@ export function WatchlistStoreProvider({
         clearMovieHighlights,
         markNotInterested,
         unmarkNotInterested,
+        hydrateNotInterestedMovies,
       }}
     >
       {children}

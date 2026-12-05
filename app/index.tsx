@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -42,6 +42,12 @@ export default function Index() {
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
   const [newMoviesError, setNewMoviesError] = useState('');
   const [recommendationError, setRecommendationError] = useState('');
+  const recommendationRequestId = useRef(0);
+  const latestExcludedIds = useRef<Set<number>>(new Set());
+  latestExcludedIds.current = new Set([
+    ...watchlist.map((movie) => Number(movie.id)),
+    ...notInterestedIds.map(Number),
+  ]);
 
   const watchedMovies = useMemo(() => {
     return watchlist.filter((movie) => movie.status === 'watched');
@@ -73,8 +79,13 @@ export default function Index() {
         `${movie.id}:${movie.userRating ?? 'unrated'}:${movie.highlights.join(',')}`
     )
     .join('|');
+  const savedMovieKey = watchlist
+    .map((movie) => Number(movie.id))
+    .sort((a, b) => a - b)
+    .join(',');
 
   async function loadRecommendedMovies(shouldShuffle = false) {
+    const requestId = ++recommendationRequestId.current;
     try {
       setRecommendationError('');
 
@@ -109,7 +120,7 @@ export default function Index() {
           userRating: movie.userRating,
           highlights: movie.highlights,
         })),
-        savedMovieIds: watchlist.map((movie) => movie.id),
+        savedMovieIds: watchlist.map((movie) => Number(movie.id)),
         notInterestedIds,
         currentRecommendationIds: shouldShuffle
           ? recommendedMovies.map((movie) => movie.id.toString())
@@ -119,17 +130,20 @@ export default function Index() {
         limit: 10,
       });
 
-      setRecommendedMovies(
-        movies.filter((movie) => !notInterestedIds.includes(movie.id))
+      if (requestId !== recommendationRequestId.current) return;
+      const visibleMovies = movies.filter(
+        (movie) => !latestExcludedIds.current.has(Number(movie.id))
       );
 
-      if (movies.filter((movie) => !notInterestedIds.includes(movie.id)).length === 0) {
+      setRecommendedMovies(visibleMovies);
+
+      if (visibleMovies.length === 0) {
         setRecommendationError(
           'No unsaved matches were available. Rate another watched movie or try shuffling again.'
         );
       }
 
-      const newIds = movies.map((movie) => movie.id.toString());
+      const newIds = visibleMovies.map((movie) => String(Number(movie.id)));
 
       setSeenRecommendationIds((currentIds) => {
         if (!shouldShuffle) {
@@ -139,10 +153,13 @@ export default function Index() {
         return Array.from(new Set([...currentIds, ...newIds]));
       });
     } catch (error) {
+      if (requestId !== recommendationRequestId.current) return;
       console.log('Failed to load recommended movies:', error);
       setRecommendationError('Could not load recommendations.');
     } finally {
-      setLoadingRecommendations(false);
+      if (requestId === recommendationRequestId.current) {
+        setLoadingRecommendations(false);
+      }
     }
   }
 
@@ -178,14 +195,17 @@ export default function Index() {
     loadRecommendedMovies(false);
     // The automatic load intentionally ignores shuffle-only recommendation state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoaded, genreKey, tasteSignalKey, profile?.age]);
+  }, [isLoaded, genreKey, tasteSignalKey, savedMovieKey, profile?.age]);
 
   useEffect(() => {
-    const dismissedIds = new Set(notInterestedIds);
+    const excludedIds = new Set([
+      ...notInterestedIds.map(Number),
+      ...watchlist.map((movie) => Number(movie.id)),
+    ]);
     setRecommendedMovies((current) =>
-      current.filter((movie) => !dismissedIds.has(movie.id))
+      current.filter((movie) => !excludedIds.has(Number(movie.id)))
     );
-  }, [notInterestedIds]);
+  }, [notInterestedIds, watchlist]);
 
   function renderMovieCard(item: TmdbMovie) {
     const year = getMovieYear(item);

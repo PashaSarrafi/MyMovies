@@ -57,11 +57,14 @@ export default function RecommendationsScreen() {
     useState(false);
 
   useEffect(() => {
-    const dismissedIds = new Set(notInterestedIds);
+    const excludedIds = new Set([
+      ...notInterestedIds.map(Number),
+      ...watchlist.map((movie) => Number(movie.id)),
+    ]);
     setRecommendations((current) =>
-      current.filter((movie) => !dismissedIds.has(movie.id))
+      current.filter((movie) => !excludedIds.has(Number(movie.id)))
     );
-  }, [notInterestedIds]);
+  }, [notInterestedIds, watchlist]);
 
   const watchedMovies = useMemo(() => {
     return watchlist.filter((movie) => movie.status === 'watched');

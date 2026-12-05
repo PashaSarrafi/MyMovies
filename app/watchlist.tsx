@@ -1,4 +1,5 @@
-import { useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Link, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   Alert,
@@ -7,9 +8,16 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useWatchlistStore } from '../src/context/watchlist-store';
+import {
+  fetchMovieDetails,
+  getGenreNames,
+  getMovieRating,
+  getMovieYear,
+} from '../src/lib/tmdb';
 
 const HIGHLIGHT_OPTIONS = [
   'Great Acting',
@@ -57,10 +65,13 @@ type MovieItem = {
 };
 
 type SortOption = 'default' | 'ratingHigh' | 'ratingLow' | 'alphabetical';
+type LibraryTab = 'watched' | 'planned' | 'notInterested';
 
 export default function WatchlistScreen() {
   const {
     watchlist,
+    notInterestedIds,
+    notInterestedMovies,
     isLoaded,
     removeMovie,
     markAsWatched,
@@ -69,6 +80,8 @@ export default function WatchlistScreen() {
     clearUserRating,
     toggleMovieHighlight,
     clearMovieHighlights,
+    unmarkNotInterested,
+    hydrateNotInterestedMovies,
   } = useWatchlistStore();
 
   const params = useLocalSearchParams();
@@ -80,6 +93,38 @@ export default function WatchlistScreen() {
   const [expandedMovieId, setExpandedMovieId] = useState<string | null>(null);
   const [reviewFocusId, setReviewFocusId] = useState<string | null>(null);
   const [sortOption, setSortOption] = useState<SortOption>('default');
+  const [activeTab, setActiveTab] = useState<LibraryTab>('watched');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    const legacyIds = notInterestedIds.filter(
+      (id) => !notInterestedMovies.some((movie) => Number(movie.id) === Number(id))
+    );
+    const apiKey = process.env.EXPO_PUBLIC_TMDB_API_KEY?.trim();
+    if (!apiKey || legacyIds.length === 0) return;
+    let cancelled = false;
+
+    Promise.allSettled(legacyIds.map(async (id) => {
+      const details = await fetchMovieDetails(apiKey, id);
+      return {
+        id: Number(id),
+        title: details.title,
+        year: getMovieYear(details),
+        genre: getGenreNames(details.genre_ids, 3),
+        rating: getMovieRating(details),
+        description: details.overview || 'No description available.',
+        posterPath: details.poster_path,
+      };
+    })).then((results) => {
+      if (cancelled) return;
+      hydrateNotInterestedMovies(
+        results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : [])
+      );
+    });
+
+    return () => { cancelled = true; };
+  }, [isLoaded, notInterestedIds, notInterestedMovies, hydrateNotInterestedMovies]);
 
   useEffect(() => {
     if (typeof expandMovieIdParam === 'string' && expandMovieIdParam.length > 0) {
@@ -90,17 +135,25 @@ export default function WatchlistScreen() {
 
   const plannedMovies = watchlist.filter((movie) => movie.status === 'watchlist');
   const watchedMovies = watchlist.filter((movie) => movie.status === 'watched');
+  const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
+  const matchesSearch = (title: string) =>
+    title.toLocaleLowerCase().includes(normalizedQuery);
+  const filteredPlannedMovies = plannedMovies.filter((movie) => matchesSearch(movie.title));
+  const filteredWatchedMovies = watchedMovies.filter((movie) => matchesSearch(movie.title));
+  const notInterestedMovieById = new Map(
+    notInterestedMovies.map((movie) => [Number(movie.id), movie])
+  );
+  const dismissedMovies = notInterestedIds.map((id) =>
+    notInterestedMovieById.get(Number(id)) ?? {
+      id: Number(id), title: `Movie #${id}`, year: 'Loading…', genre: 'Unknown Genre',
+      rating: 'N/A', description: 'Movie details are being loaded.', posterPath: null,
+    }
+  ).filter((movie) => matchesSearch(movie.title));
 
   const reviewFocusMovie =
     reviewFocusId == null
       ? null
-      : watchedMovies.find((movie) => movie.id === reviewFocusId) ?? null;
-
-  const watchedMoviesWithoutFocus = reviewFocusMovie
-    ? watchedMovies.filter((movie) => movie.id !== reviewFocusMovie.id)
-    : watchedMovies;
-
-  const sortedWatchedMovies = sortWatchedMovies(watchedMoviesWithoutFocus);
+      : watchedMovies.find((movie) => Number(movie.id) === Number(reviewFocusId)) ?? null;
 
   function sortWatchedMovies(movies: MovieItem[]) {
     const moviesCopy = [...movies];
@@ -147,11 +200,11 @@ export default function WatchlistScreen() {
         onPress: () => {
           removeMovie(id);
 
-          if (reviewFocusId === id) {
+          if (Number(reviewFocusId) === Number(id)) {
             setReviewFocusId(null);
           }
 
-          if (expandedMovieId === id) {
+          if (Number(expandedMovieId) === Number(id)) {
             setExpandedMovieId(null);
           }
         },
@@ -160,7 +213,9 @@ export default function WatchlistScreen() {
   }
 
   function toggleExpandedMovie(id: string) {
-    setExpandedMovieId((currentId) => (currentId === id ? null : id));
+    setExpandedMovieId((currentId) =>
+      Number(currentId) === Number(id) ? null : id
+    );
   }
 
   function dismissReviewNow() {
@@ -228,7 +283,7 @@ export default function WatchlistScreen() {
 
   function renderWatchedMovieCard(item: MovieItem, forceExpanded = false) {
     const selectedHighlights = item.highlights ?? [];
-    const isExpanded = forceExpanded || expandedMovieId === item.id;
+    const isExpanded = forceExpanded || Number(expandedMovieId) === Number(item.id);
 
     return (
       <View key={item.id} style={styles.card}>
@@ -341,11 +396,11 @@ export default function WatchlistScreen() {
               onPress={() => {
                 moveToWatchlist(item.id);
 
-                if (reviewFocusId === item.id) {
+                if (Number(reviewFocusId) === Number(item.id)) {
                   setReviewFocusId(null);
                 }
 
-                if (expandedMovieId === item.id) {
+                if (Number(expandedMovieId) === Number(item.id)) {
                   setExpandedMovieId(null);
                 }
               }}
@@ -367,6 +422,48 @@ export default function WatchlistScreen() {
     );
   }
 
+  function renderLibraryTab(tab: LibraryTab, label: string, count: number) {
+    const selected = activeTab === tab;
+    return (
+      <Pressable
+        key={tab}
+        accessibilityRole="tab"
+        accessibilityState={{ selected }}
+        style={[styles.segment, selected && styles.selectedSegment]}
+        onPress={() => setActiveTab(tab)}
+      >
+        <Text style={[styles.segmentText, selected && styles.selectedSegmentText]}>
+          {label} <Text style={styles.segmentCount}>{count}</Text>
+        </Text>
+      </Pressable>
+    );
+  }
+
+  function renderDismissedMovie(item: (typeof dismissedMovies)[number]) {
+    const movieParams = {
+      id: String(item.id), title: item.title, year: item.year, genre: item.genre,
+      rating: item.rating, description: item.description,
+      posterPath: item.posterPath ?? '',
+    };
+    return (
+      <View key={item.id} style={styles.card}>
+        <Link href={{ pathname: '/movie/[id]', params: movieParams }} asChild>
+          <Pressable style={styles.cardTop}>
+            {renderPoster(item.posterPath)}
+            <View style={styles.cardText}>
+              <Text style={styles.movieTitle}>{item.title}</Text>
+              <Text style={styles.movieInfo}>{item.year} • {item.genre} • {item.rating}/10</Text>
+              <Text numberOfLines={3} style={styles.expandText}>Tap to view movie</Text>
+            </View>
+          </Pressable>
+        </Link>
+        <Pressable style={styles.removeButton} onPress={() => unmarkNotInterested(item.id)}>
+          <Text style={styles.removeButtonText}>Remove from Not Interested</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   if (!isLoaded) {
     return (
       <View style={styles.loadingContainer}>
@@ -382,7 +479,32 @@ export default function WatchlistScreen() {
         {watchlist.length} movie{watchlist.length !== 1 ? 's' : ''} total
       </Text>
 
-      {reviewFocusMovie && (
+      <View style={styles.searchBox}>
+        <Ionicons name="search" size={19} color="#9ca3af" />
+        <TextInput
+          style={styles.searchInput}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search this list by title"
+          placeholderTextColor="#6b7280"
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+        />
+        {searchQuery.length > 0 && (
+          <Pressable accessibilityLabel="Clear search" onPress={() => setSearchQuery('')}>
+            <Text style={styles.clearSearch}>×</Text>
+          </Pressable>
+        )}
+      </View>
+
+      <View style={styles.segmentRow}>
+        {renderLibraryTab('watched', 'Watched', watchedMovies.length)}
+        {renderLibraryTab('planned', 'Plan to Watch', plannedMovies.length)}
+        {renderLibraryTab('notInterested', 'Not Interested', notInterestedIds.length)}
+      </View>
+
+      {activeTab === 'watched' && reviewFocusMovie && matchesSearch(reviewFocusMovie.title) && (
         <>
           <View style={styles.reviewNowHeader}>
             <Text style={styles.reviewNowTitle}>Review Now</Text>
@@ -400,11 +522,11 @@ export default function WatchlistScreen() {
         </>
       )}
 
-      <Text style={styles.sectionTitle}>Plan to Watch</Text>
-      {plannedMovies.length === 0 ? (
+      {activeTab === 'planned' && <Text style={styles.sectionTitle}>Plan to Watch</Text>}
+      {activeTab === 'planned' && filteredPlannedMovies.length === 0 ? (
         <Text style={styles.emptyText}>No movies in your plan-to-watch list.</Text>
-      ) : (
-        plannedMovies.map((item) => (
+      ) : activeTab === 'planned' ? (
+        filteredPlannedMovies.map((item) => (
           <View key={item.id} style={styles.card}>
             <View style={styles.cardTop}>
               {renderPoster(item.posterPath)}
@@ -436,26 +558,31 @@ export default function WatchlistScreen() {
             </Pressable>
           </View>
         ))
-      )}
+      ) : null}
 
-      <View style={styles.watchedHeader}>
+      {activeTab === 'watched' && <View style={styles.watchedHeader}>
         <Text style={styles.sectionTitle}>Watched</Text>
-      </View>
+      </View>}
 
-      <View style={styles.sortContainer}>
+      {activeTab === 'watched' && <View style={styles.sortContainer}>
         {renderSortButton('Default', 'default')}
         {renderSortButton('Rating High', 'ratingHigh')}
         {renderSortButton('Rating Low', 'ratingLow')}
         {renderSortButton('A-Z', 'alphabetical')}
-      </View>
+      </View>}
 
-      {sortedWatchedMovies.length === 0 ? (
+      {activeTab === 'watched' && filteredWatchedMovies.length === 0 ? (
         <Text style={styles.emptyText}>
           {reviewFocusMovie ? 'No other watched movies yet.' : 'No watched movies yet.'}
         </Text>
-      ) : (
-        sortedWatchedMovies.map((item) => renderWatchedMovieCard(item))
-      )}
+      ) : activeTab === 'watched' ? (
+        sortWatchedMovies(filteredWatchedMovies.filter((item) => Number(item.id) !== Number(reviewFocusMovie?.id)))
+          .map((item) => renderWatchedMovieCard(item))
+      ) : null}
+
+      {activeTab === 'notInterested' && (dismissedMovies.length === 0 ? (
+        <Text style={styles.emptyText}>No movies marked not interested.</Text>
+      ) : dismissedMovies.map(renderDismissedMovie))}
     </ScrollView>
   );
 }
@@ -490,6 +617,61 @@ const styles = StyleSheet.create({
     color: '#9ca3af',
     fontSize: 14,
     marginBottom: 20,
+  },
+  searchBox: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1f2937',
+    borderWidth: 1,
+    borderColor: '#374151',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  searchInput: {
+    flex: 1,
+    color: '#ffffff',
+    fontSize: 15,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  clearSearch: {
+    color: '#d1d5db',
+    fontSize: 27,
+    lineHeight: 30,
+    paddingHorizontal: 4,
+  },
+  segmentRow: {
+    flexDirection: 'row',
+    backgroundColor: '#1f2937',
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 18,
+  },
+  segment: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 42,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+  },
+  selectedSegment: {
+    backgroundColor: '#2563eb',
+  },
+  segmentText: {
+    color: '#9ca3af',
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  selectedSegmentText: {
+    color: '#ffffff',
+  },
+  segmentCount: {
+    color: '#d1d5db',
+    fontWeight: '800',
   },
   reviewNowHeader: {
     flexDirection: 'row',

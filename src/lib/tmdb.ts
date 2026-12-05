@@ -24,10 +24,10 @@ type FetchRecommendedMoviesParams = {
   genreIds: number[];
   age?: number | null;
   watchedMovies?: RecommendationSeedMovie[];
-  savedMovieIds: string[];
+  savedMovieIds: Array<string | number>;
   notInterestedIds?: number[];
-  currentRecommendationIds?: string[];
-  seenRecommendationIds?: string[];
+  currentRecommendationIds?: Array<string | number>;
+  seenRecommendationIds?: Array<string | number>;
   shouldShuffle?: boolean;
   limit?: number;
 };
@@ -357,25 +357,24 @@ function rankRecommendationCandidates(
 
 function selectRecommendations(
   rankedCandidates: RankedRecommendation[],
-  savedMovieIds: Set<string>,
-  currentRecommendationIds: Set<string>,
-  seenRecommendationIds: Set<string>,
+  savedMovieIds: Set<number>,
+  currentRecommendationIds: Set<number>,
+  seenRecommendationIds: Set<number>,
   notInterestedIds: Set<number>,
   limit: number
 ) {
   const eligible = rankedCandidates.filter(({ movie }) =>
-    !savedMovieIds.has(movie.id.toString()) && !notInterestedIds.has(movie.id)
+    !savedMovieIds.has(Number(movie.id)) && !notInterestedIds.has(Number(movie.id))
   );
   const fresh = eligible.filter(
     ({ movie }) =>
-      !currentRecommendationIds.has(movie.id.toString()) &&
-      !seenRecommendationIds.has(movie.id.toString())
+      !currentRecommendationIds.has(Number(movie.id)) &&
+      !seenRecommendationIds.has(Number(movie.id))
   );
   const repeatable = eligible.filter(
     ({ movie }) =>
-      !currentRecommendationIds.has(movie.id.toString()) &&
-      (currentRecommendationIds.has(movie.id.toString()) ||
-        seenRecommendationIds.has(movie.id.toString()))
+      !currentRecommendationIds.has(Number(movie.id)) &&
+      seenRecommendationIds.has(Number(movie.id))
   );
   return [...fresh, ...repeatable].slice(0, limit).map(({ movie }) => movie);
 }
@@ -386,6 +385,32 @@ export async function fetchNewMovies(apiKey: string, limit = 10) {
   );
 
   return movies.slice(0, limit);
+}
+
+export async function fetchMovieDetails(apiKey: string, movieId: number) {
+  const response = await fetch(
+    `${TMDB_API_BASE_URL}/movie/${Number(movieId)}?api_key=${apiKey}&language=en-US`
+  );
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.status_message || 'TMDb movie request failed.');
+  }
+
+  return {
+    id: Number(data.id),
+    title: data.title ?? `Movie #${movieId}`,
+    overview: data.overview ?? '',
+    release_date: data.release_date ?? '',
+    vote_average: data.vote_average ?? 0,
+    vote_count: data.vote_count,
+    popularity: data.popularity,
+    adult: data.adult,
+    poster_path: data.poster_path ?? null,
+    genre_ids: Array.isArray(data.genres)
+      ? data.genres.map((genre: { id: number }) => genre.id)
+      : [],
+  } as TmdbMovie;
 }
 
 export async function fetchRecommendedMovies({
@@ -404,10 +429,10 @@ export async function fetchRecommendedMovies({
     return [];
   }
 
-  const savedMovieIdSet = new Set(savedMovieIds);
-  const currentRecommendationIdSet = new Set(currentRecommendationIds);
-  const seenRecommendationIdSet = new Set(seenRecommendationIds);
-  const notInterestedIdSet = new Set(notInterestedIds);
+  const savedMovieIdSet = new Set(savedMovieIds.map(Number));
+  const currentRecommendationIdSet = new Set(currentRecommendationIds.map(Number));
+  const seenRecommendationIdSet = new Set(seenRecommendationIds.map(Number));
+  const notInterestedIdSet = new Set(notInterestedIds.map(Number));
   const ageCertificationQuery = getAgeCertificationQuery(age);
   const highlightGenreWeights = getHighlightGenreWeights(watchedMovies);
   const ratingGenreWeights = getRatingGenreWeights(watchedMovies);
