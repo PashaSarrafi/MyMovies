@@ -14,6 +14,20 @@ export type TmdbMovie = {
   genre_ids?: number[];
 };
 
+export type WatchProvider = {
+  providerId: number;
+  name: string;
+  logoUrl: string | null;
+};
+
+export type MovieWatchProviders = {
+  region: string;
+  flatrate: WatchProvider[];
+  rent: WatchProvider[];
+  buy: WatchProvider[];
+  link: string | null;
+};
+
 export type CountItem = {
   name: string;
   count: number;
@@ -158,6 +172,71 @@ export function getPosterUrl(posterPath?: string | null) {
   if (!posterPath) return null;
 
   return `${TMDB_IMAGE_BASE_URL}${posterPath}`;
+}
+
+function normalizeWatchProviders(providers: unknown): WatchProvider[] {
+  if (!Array.isArray(providers)) return [];
+
+  const uniqueProviders = new Map<number, WatchProvider>();
+  providers.forEach((provider: {
+    provider_id?: number;
+    provider_name?: string;
+    logo_path?: string | null;
+  }) => {
+    if (typeof provider.provider_id !== 'number' || !provider.provider_name) return;
+    uniqueProviders.set(provider.provider_id, {
+      providerId: provider.provider_id,
+      name: provider.provider_name,
+      logoUrl: provider.logo_path
+        ? `https://image.tmdb.org/t/p/w92${provider.logo_path}`
+        : null,
+    });
+  });
+
+  return Array.from(uniqueProviders.values());
+}
+
+export async function fetchMovieWatchProviders(
+  movieId: number,
+  region = 'US'
+): Promise<MovieWatchProviders> {
+  const apiKey = process.env.EXPO_PUBLIC_TMDB_API_KEY?.trim();
+  if (!apiKey) throw new Error('TMDb API key not found.');
+
+  const response = await fetch(
+    `${TMDB_API_BASE_URL}/movie/${Number(movieId)}/watch/providers?api_key=${apiKey}`
+  );
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.status_message || 'TMDb watch providers request failed.');
+  }
+
+  const results = (data.results ?? {}) as Record<string, Record<string, unknown>>;
+  const requestedRegion = region.toUpperCase();
+  const candidates = [
+    requestedRegion,
+    ...(requestedRegion === 'US' ? [] : ['US']),
+    ...Object.keys(results).filter((key) => key !== requestedRegion && key !== 'US'),
+  ];
+  const selectedRegion = candidates.find((key) => {
+    const result = results[key];
+    return result && ['flatrate', 'rent', 'buy'].some(
+      (category) => Array.isArray(result[category]) && (result[category] as unknown[]).length > 0
+    );
+  }) ?? candidates.find((key) => results[key]);
+  const regionalResult = selectedRegion ? results[selectedRegion] : undefined;
+
+  if (!regionalResult || !selectedRegion) {
+    return { region: requestedRegion, flatrate: [], rent: [], buy: [], link: null };
+  }
+
+  return {
+    region: selectedRegion,
+    flatrate: normalizeWatchProviders(regionalResult.flatrate),
+    rent: normalizeWatchProviders(regionalResult.rent),
+    buy: normalizeWatchProviders(regionalResult.buy),
+    link: typeof regionalResult.link === 'string' ? regionalResult.link : null,
+  };
 }
 
 export function getMovieYear(movie: TmdbMovie) {

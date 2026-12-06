@@ -28,7 +28,7 @@ import {
   type TmdbMovie,
 } from '../src/lib/tmdb';
 
-const APP_VERSION = Constants.expoConfig?.version ?? '1.5.0';
+const APP_VERSION = Constants.expoConfig?.version ?? '1.5.1';
 
 export default function Index() {
   const { watchlist, notInterestedIds, isLoaded } = useWatchlistStore();

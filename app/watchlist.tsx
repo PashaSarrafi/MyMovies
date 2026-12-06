@@ -281,6 +281,30 @@ export default function WatchlistScreen() {
     );
   }
 
+  function renderDetailsLink(item: MovieItem) {
+    return (
+      <Link
+        href={{
+          pathname: '/movie/[id]',
+          params: {
+            id: item.id,
+            title: item.title,
+            year: item.year,
+            genre: item.genre,
+            rating: item.rating,
+            description: item.description,
+            posterPath: item.posterPath ?? '',
+          },
+        }}
+        asChild
+      >
+        <Pressable style={styles.detailsLinkButton}>
+          <Text style={styles.detailsLinkText}>Movie details & streaming</Text>
+        </Pressable>
+      </Link>
+    );
+  }
+
   function renderWatchedMovieCard(item: MovieItem, forceExpanded = false) {
     const selectedHighlights = item.highlights ?? [];
     const isExpanded = forceExpanded || Number(expandedMovieId) === Number(item.id);
@@ -316,6 +340,8 @@ export default function WatchlistScreen() {
             </View>
           </View>
         </Pressable>
+
+        {renderDetailsLink(item)}
 
         {isExpanded && (
           <View style={styles.expandedContent}>
@@ -539,6 +565,8 @@ export default function WatchlistScreen() {
               </View>
             </View>
 
+            {renderDetailsLink(item)}
+
             <Pressable
               style={styles.primaryButton}
               onPress={() => {
@@ -742,6 +770,16 @@ const styles = StyleSheet.create({
   },
   cardTop: {
     flexDirection: 'row',
+  },
+  detailsLinkButton: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  detailsLinkText: {
+    color: '#60a5fa',
+    fontSize: 13,
+    fontWeight: '700',
   },
   poster: {
     width: 70,
